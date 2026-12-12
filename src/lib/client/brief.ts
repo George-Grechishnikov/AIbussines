@@ -20,6 +20,9 @@ export function promptFor(s: WizardSession) {
   if (s.report) return 'Расчёт готов. Что вы хотите уточнить?';
   if (!s.draft.process && s.introduction === 'skip') return 'Какой рабочий процесс вы хотите упростить?';
   const step = nextStep(s);
+  if (step.kind === 'process' && s.context && s.projectDraft.task) {
+    return 'Расскажите, как сейчас проходит эта работа. Вспомните последний случай, когда что-то пошло не так.';
+  }
   if (step.kind === 'process' && !s.context) return 'Расскажите, чем занимается ваша компания и что сейчас отнимает больше всего времени.';
   if (step.kind === 'process' && s.context) return 'Какой процесс разберём? Опишите, кто что делает сейчас и где возникают трудности.';
   if (step.kind === 'number') {
@@ -36,7 +39,10 @@ export function history(s: WizardSession): ChatMessage[] {
 // Apply only explicit units, so a hotel room count is never treated as monthly volume.
 export function statedFacts(content: string) {
   const values: Partial<Omit<Draft, 'readiness' | 'process'>> = {};
-  const text = content.toLowerCase().replace(/(?:хотим|цель|сократить|уменьшить|ускорить)[^.?!;]*/g, '').replace(/(\d)[ \u00a0\u202f](?=\d{3}(?:\D|$))/g, '$1');
+  const text = content.toLowerCase()
+    .replace(/(?:хотим|цель|сократить|уменьшить|ускорить)[^.?!;,]*/g, '')
+    .replace(/(\d)[ \u00a0\u202f](?=\d{3}(?:\D|$))/g, '$1')
+    .replace(/(?:в|за) месяц\s+(?:около |примерно )?(\d+\s*(?:тыс[а-я.]*|млн)?)(?=\s*(?:заяв|заказ|обращен|операц|документ|звон|брон|сч[её]т))/g, '$1 в месяц');
   const patterns = {
     monthlyVolume: /(\d+)\s*(тыс[а-я.]*|млн)?\s*(?:заяв\p{L}*|операц\p{L}*|счет\p{L}*|счёт\p{L}*|бронирован\p{L}*|брон\p{L}*|заказ\p{L}*|документ\p{L}*|звон\p{L}*|обращен\p{L}*|шт\.?)?\s*(?:в|за|\/)\s*мес/u,
     minutesPerItem: /(\d+(?:[,.]\d+)?)\s*()мин(?:ут[аы]?|\.?)(?![а-я])/,
@@ -89,7 +95,7 @@ export function localReply(s: WizardSession, content: string): Partial<WizardSes
     const short = /^(\d+(?:[,.]\d+)?)\s*(тыс[а-я.]*|млн)\s*(?:₽|руб[а-я.]*|р\.)?$/i.exec(content);
     if (short && step.fact.key !== 'minutesPerItem' && !(step.fact.key === 'monthlyVolume' && /₽|руб|р\./i.test(content))) return directAnswer(s, String(Number(short[1].replace(',', '.')) * (short[2].toLowerCase() === 'млн' ? 1000000 : 1000)));
   }
-  const direct = directAnswer(s, content);
+  const direct = directAnswer(s, content.trim().replace(/^(?:примерно|около|где-то|в среднем|порядка)\s+(?=\d)/i, ''));
   if (direct) return direct;
   if (s.draft.process && Object.keys(facts).length) return { draft: { ...s.draft, ...facts }, report: null, simulation: null };
 }
@@ -97,7 +103,7 @@ export function localReply(s: WizardSession, content: string): Partial<WizardSes
 export function fromDescription(s: WizardSession, content: string, extracted?: Draft) {
   const first = !s.draft.process;
   const sentences = content.split(/(?<=[.!?])\s+/);
-  const target = sentences.find(line => /^(?:мы )?(?:хотим|цель|нужно сократить|хотелось бы)/i.test(line));
+  const target = sentences.find(line => /(?:^|[, ]+)(?:хотим|хочу|цель|нужно (?:сократить|ускорить|снизить|уменьшить|избавиться|обнаруживать)|хотелось бы|как (?:сократить|ускорить|уменьшить|снизить))/i.test(line));
   const description = sentences.filter(line => line !== target && !/^(?:[\d\s]+(?:заяв|операц|заказ|документ|минут|руб)|бюджет|стоимость часа|объ[её]м)/i.test(line)).join(' ');
   const context = first ? [s.context, description || content].filter(Boolean).join(' ').slice(0, 4000) : s.context;
   const objective = s.objective || target;
@@ -118,6 +124,10 @@ export function fromDescription(s: WizardSession, content: string, extracted?: D
     if (s.draft[key] !== null) draft[key] = s.draft[key];
     else if (draft[key] !== null && Object.entries(facts).some(([k,v]) => k !== key && v === draft[key])) draft[key] = null;
   }
+  if (s.draft.monthlyVolume === null && facts.monthlyVolume === undefined &&
+      /(?:теряем|потеряли|пропускаем|пропущено|филиал|сотрудник|кабинет|в день|в неделю|номеров)/i.test(content)) {
+    draft.monthlyVolume = null;
+  }
   if (target && s.draft.minutesPerItem === null && facts.minutesPerItem === undefined && /мин/i.test(target)) draft.minutesPerItem = null;
   return { companyName: s.companyName || companyFrom(content), context, objective, draft: { ...draft, ...facts } };
 }
@@ -126,6 +136,7 @@ export function assistantText(s: WizardSession, reply: string, answering: boolea
   const follow = promptFor(s);
   if (!reply) return 'ИИ сейчас не ответил. ' + (answering ? 'Попробуйте задать вопрос ещё раз.' : follow);
   if (!answering || s.report || reviewReady(s)) return reply;
+  if (reply.trim().endsWith('?') || reply.includes(follow)) return reply;
   return reply + '\n\n' + follow;
 }
 export function introductionReply(s: WizardSession, reply: string) {

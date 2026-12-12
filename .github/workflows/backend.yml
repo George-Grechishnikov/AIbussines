@@ -2,7 +2,7 @@ name: Backend checks
 
 on:
   push:
-    branches: [main, feat/backend]
+    branches: [main, feat/backend, feat/developer-cabinet]
   pull_request:
   workflow_dispatch:
 
@@ -32,6 +32,9 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      DATABASE_URL: postgresql://rosa:rosa_test_only@127.0.0.1:5432/rosa_marketplace_test
+      ROSA_APP_ORIGIN: http://127.0.0.1:3000
+      ROSA_TEST_PAYMENTS: "false"
       LLM_MODE: guided
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
@@ -46,10 +49,13 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - name: Migrate a fresh database and verify a second release is safe
+        run: |
+          bash deploy/release.sh --migrate
+          bash deploy/release.sh --migrate
       - name: Test the marketplace against PostgreSQL
-        run: npm run db:migrate && npm test
+        run: npm test
         env:
-          DATABASE_URL: postgresql://rosa:rosa_test_only@127.0.0.1:5432/rosa_marketplace_test
           MARKETPLACE_TEST_DATABASE_URL: postgresql://rosa:rosa_test_only@127.0.0.1:5432/rosa_marketplace_test
       - run: npm run build
       - name: Smoke-test the production server without LLM credentials
@@ -58,18 +64,7 @@ jobs:
           npm start -- --hostname 127.0.0.1 > /tmp/ai-vector-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
-          ready=false
-          for attempt in {1..30}; do
-            if curl --silent --fail http://127.0.0.1:3000 > /dev/null; then
-              ready=true
-              break
-            fi
-            sleep 1
-          done
-          if [ "$ready" != true ]; then
-            cat /tmp/ai-vector-server.log
-            exit 1
-          fi
+          bash deploy/release.sh --health || { cat /tmp/ai-vector-server.log; exit 1; }
           npm run smoke
 
   deploy:

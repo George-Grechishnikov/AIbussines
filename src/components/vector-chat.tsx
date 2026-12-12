@@ -173,6 +173,14 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
       }
     }
     const intent = projectQuestion ? undefined : chatIntent(session, content);
+    if (intent === 'answer' && !session.report && !asksGoal(session) && step.kind === 'number'
+        && /зачем|почему|для чего|как (узнать|посчитать|оценить)/i.test(content)
+        && /эт[ои]|вам|нуж|бюджет|час|врем|минут|объ[её]м|количество|заявок/i.test(content)) {
+      setText('');
+      const plan = await followUp(pending, new AbortController().signal);
+      record(pending, plan.reply);
+      return;
+    }
     if (intent) {
       const controller = new AbortController();
       task.current = controller;
@@ -244,7 +252,10 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
       } else {
         const updated = { ...next, collectingProject: false, discovery: false };
         if (next.report) record(updated, next.report.result.reasons.join('\n'));
-        else record(updated, introductionReply(updated, response.reply));
+        else if (provider.startsWith('Ollama') && updated.draft.process &&
+          (asksGoal(updated) || nextStep(updated).kind !== 'review')) {
+          await interview(updated, controller.signal);
+        } else record(updated, introductionReply(updated, response.reply));
       }
     } catch {
       if (!controller.signal.aborted) fallback(previous, pending, content, 'offline');

@@ -86,3 +86,17 @@ describe('Знакомство и переход к консультации', (
     expect(promptFor({ ...current, companyName: 'Волна' })).not.toBe(companyQuestion);
   });
 });
+
+it('сохраняет оба показателя при обратном порядке слов и принимает поправку', () => {
+  const session = { ...start, ...fromDescription(start, 'Обрабатываем заявки. Хотим быстрее отвечать пациентам.') };
+  expect(asksGoal(session)).toBe(false);
+  const updated = { ...session, ...localReply(session, 'В месяц 1 000 заявок, на каждую 10 минут') };
+  expect(updated.draft).toMatchObject({ monthlyVolume: 1000, minutesPerItem: 10 });
+  expect(localReply(updated, 'Исправь, у нас 2000 заявок в месяц')?.draft)
+    .toMatchObject({ monthlyVolume: 2000, minutesPerItem: 10 });
+});
+
+it('не подменяет объём входящих заявок потерянными даже при ошибке модели', () => {
+  const draft = { ...EMPTY_DRAFT, process: 'Приём заявок', monthlyVolume: 70 };
+  expect(fromDescription(start, 'Теряем 70 заявок в месяц', draft).draft.monthlyVolume).toBeNull();
+});

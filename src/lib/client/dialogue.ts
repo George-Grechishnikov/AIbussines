@@ -14,6 +14,16 @@ export function questionPlan(session: WizardSession) {
   const process = session.draft.process ?? '';
   const first = session.messages.find(item => item.role === 'user')?.content ?? '';
   const topic = topics.find(item => item.pattern.test(process)) ?? topics.find(item => item.pattern.test(first));
+  if (process && session.context && !session.objective && !session.skipObjective && !session.report) {
+    return {
+      discovery: false,
+      goal: 'Уточни желаемый результат для этого процесса. Спроси, что должно измениться для клиента, без запроса цифр.',
+      fallback: /пропуска|теря|теряют/i.test(first) && /заяв|обращен/i.test(first)
+        ? 'Что для вас важнее сейчас — заметить каждое обращение или быстрее ответить тем, кто уже написал?'
+        : 'По каким изменениям в работе команды вы поймёте, что ситуация улучшилась?',
+      accepts: (text: string) => !/сколько|бюджет|какая компания/i.test(text),
+    };
+  }
   const discovery = session.messages.length === 1 && step.kind === 'number' && step.fact.key === 'monthlyVolume';
   if (discovery) {
     return {
@@ -64,7 +74,7 @@ export async function followUp(session: WizardSession, signal: AbortSignal) {
   const plan = questionPlan(session);
   const last = session.messages.at(-1)?.content ?? '';
   const step = nextStep(session);
-  if (step.kind === 'number' && /зачем|почему|для чего|как (узнать|посчитать|оценить)/i.test(last)) {
+  if (!session.report && step.kind === 'number' && /зачем|почему|для чего|как (узнать|посчитать|оценить)/i.test(last)) {
     const explanations = {
       monthlyVolume: 'От объёма зависит, успеет ли экономия покрыть затраты на запуск. Можно взять общее число за последний полный месяц из журнала или CRM.',
       minutesPerItem: 'Нам нужно время самого сотрудника. Возьмите несколько обычных случаев и усредните минуты работы без ожидания ответа клиента.',
@@ -78,7 +88,10 @@ export async function followUp(session: WizardSession, signal: AbortSignal) {
       const response = await fetch('/api/interview', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-        body: JSON.stringify({ process: session.draft.process, messages: session.messages.slice(-8), goal: plan.goal }),
+        body: JSON.stringify({ process: session.draft.process, messages: [
+          ...(session.context ? [{role:'user', content:[session.context.slice(0,400), session.objective?.slice(0,250)].filter(Boolean).join(' ')}] : []),
+          ...session.messages.slice(-5),
+        ], goal: plan.goal }),
       });
       if (response.ok) {
         const { reply } = await response.json();
