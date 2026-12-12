@@ -1,19 +1,9 @@
 import "server-only";
 import type { ChatResponse, Draft } from "@/shared/contracts";
 import type { DraftPatch } from "./schemas";
+import { DIAGNOSTIC_QUESTIONS } from "@/shared/diagnostic-fields";
 
-export const QUESTIONS = {
-  process: "Какой один бизнес-процесс вы хотите улучшить?",
-  monthlyVolume: "Сколько операций выполняется за месяц?",
-  minutesPerItem: "Сколько минут занимает одна операция сейчас?",
-  hourlyCost: "Сколько стоит час работы сотрудника в рублях? Нужна стоимость часа, а не месячный оклад.",
-  budget: "Какой бюджет внедрения в рублях вы готовы рассмотреть?",
-  "readiness.baselineMeasured": "Измерены ли текущие объём операций и время выполнения?",
-  "readiness.dataAvailable": "Есть ли доступные цифровые данные и примеры операций?",
-  "readiness.integrationPossible": "Возможна ли интеграция с вашей текущей системой?",
-  "readiness.processOwner": "Назначен ли ответственный за этот процесс?",
-  "readiness.dataAccessAllowed": "Разрешено ли использование этих данных для выбранного решения?",
-} as const;
+export const QUESTIONS = DIAGNOSTIC_QUESTIONS;
 export function missingFields(draft: Draft): string[] {
   return Object.keys(QUESTIONS).filter(key => {
     if (key.startsWith("readiness.")) return draft.readiness[key.slice(10) as keyof Draft["readiness"]] === null;

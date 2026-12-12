@@ -71,6 +71,39 @@ describe("diagnostic integrity", () => {
 });
 
 describe("Yandex integration", () => {
+  it("does not start a provider request after the caller cancelled", async () => {
+    const controller = new AbortController(); controller.abort();
+    const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
+    expect((await chat(chatInput(), controller.signal)).mode).toBe("guided");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("propagates client cancellation to Yandex and releases the listener and timer", async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const remove = vi.spyOn(controller.signal, "removeEventListener");
+    let providerSignal: AbortSignal | undefined;
+    const fetch = vi.fn((_url, options) => new Promise((_resolve, reject) => {
+      providerSignal = options.signal;
+      options.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+    }));
+    vi.stubGlobal("fetch", fetch);
+    const pending = chat(chatInput(), controller.signal);
+    controller.abort();
+    expect((await pending).mode).toBe("guided");
+    expect(providerSignal?.aborted).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it("releases cancellation resources after a successful response", async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const remove = vi.spyOn(controller.signal, "removeEventListener");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(modelResponse({ reply: "Какой бюджет?", patch: { monthlyVolume: 1000 } })));
+    expect((await chat(chatInput(), controller.signal)).mode).toBe("llm");
+    expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+    expect(vi.getTimerCount()).toBe(0);
+  });
   it("merges validated patches, uses fixed server credentials and limits history to 12", async () => {
     const fetch = vi.fn().mockResolvedValue(modelResponse({ reply: "Сколько минут занимает заявка?", patch: { monthlyVolume: 1000 } }));
     vi.stubGlobal("fetch", fetch);
