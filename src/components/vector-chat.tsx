@@ -34,7 +34,7 @@ type Speech = {
   onend(): void;
 };
 
-export function VectorChat() {
+export function VectorChat({ provider }: { provider: string }) {
   const { theme, switchTheme } = useWorkspaceTheme();
   const [showMetrics, setShowMetrics] = useState(false);
   const [calculating, setCalculating] = useState(false);
@@ -183,7 +183,10 @@ export function VectorChat() {
         const current = nextStep(next);
         const updated = { ...next, collectingProject: false };
         if (next.report) record(updated, next.report.result.reasons.join('\n'));
-        else if (current.kind === 'number' && response.missing[0] === current.fact.key && response.reply.includes('?')) {
+        else if (provider.startsWith('Ollama') && current.kind !== 'review') {
+          const message = response.reply.trim();
+          advance(updated, message.includes('?') ? '' : message);
+        } else if (current.kind === 'number' && response.missing[0] === current.fact.key && response.reply.includes('?')) {
           record(updated, response.reply);
         } else if (current.kind === 'process') record(updated, response.reply);
         else advance(updated);
@@ -314,7 +317,7 @@ export function VectorChat() {
             <button onClick={openPassport}>Открыть паспорт</button>
           </>}
           {projectQuestion && <button onClick={() => record({ ...session, collectingProject: false }, 'Вернёмся к расчёту.')}>К расчёту</button>}
-          {retry && <button onClick={() => askModel(retry.previous, retry.content)}>Повторить с GigaChat</button>}
+          {retry && <button onClick={() => askModel(retry.previous, retry.content)}>Повторить запрос к ИИ</button>}
         </div>}
         <div ref={end} />
       </div>}
@@ -372,6 +375,6 @@ export function VectorChat() {
     {active && showMetrics && <ChatMetrics session={session} edit={edit} close={() => setShowMetrics(false)}
       pending={busy || calculating} calculate={ready ? calculate : undefined}/>}
     </div>}
-    <footer><Box size={15} /> AI Vector Core <span>·</span> {session.mode === 'llm' ? 'GigaChat' : session.mode ? 'Пошаговый режим без ИИ' : 'Диагностика'}</footer>
+    <footer><Box size={15} /> AI Vector Core <span>·</span> {session.mode && session.mode !== 'llm' ? 'Пошаговый режим без ИИ' : provider}</footer>
   </main>;
 }

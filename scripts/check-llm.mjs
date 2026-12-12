@@ -15,8 +15,10 @@ async function main() {
     if (!process.env.GIGACHAT_AUTH_KEY?.trim()) {
       throw new Error("NOT VERIFIED: set GIGACHAT_AUTH_KEY in .env.local and restart the server.");
     }
+  } else if (provider === "ollama") {
+    // Local Ollama needs no cloud credentials.
   } else if (provider !== "yandex") {
-    throw new Error("NOT VERIFIED: set LLM_PROVIDER to gigachat or yandex.");
+    throw new Error("NOT VERIFIED: set LLM_PROVIDER to ollama, gigachat or yandex.");
   } else if (!process.env.YANDEX_API_KEY?.trim() || !process.env.YANDEX_FOLDER_ID?.trim()) {
     throw new Error("NOT VERIFIED: set YANDEX_API_KEY and YANDEX_FOLDER_ID in .env.local, then restart the local server.");
   }
