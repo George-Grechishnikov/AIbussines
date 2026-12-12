@@ -1,5 +1,6 @@
 'use client';
 
+import { ChatVortex } from './chat-vortex';
 import { Brand, BrandMark } from './brand';
 import { useWorkspaceTheme } from './use-workspace-theme';
 import Link from 'next/link';
@@ -124,11 +125,7 @@ export function VectorChat() {
     </header>
     <section className="conversation">
       {!active ? <div className="welcome">
-        <div className="orbit" aria-hidden="true">
-          {Array.from({ length: 32 }, (_, i) => (
-            <i key={i} style={{ animationDelay: `-${i * 0.25}s` }} />
-          ))}
-        </div>
+        <ChatVortex />
         <h1>Что хотите улучшить?</h1>
         <p>Опишите свой бизнес, и я помогу оценить пользу автоматизации</p>
       </div> : <div className="thread" aria-live="polite">
