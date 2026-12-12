@@ -21,7 +21,9 @@ Checkout: `/Users/george/.codex/worktrees/ai-vector-backend/AIbussines`, вет�
 ## Критические ограничения
 Core НЕ готов: `src/core/index.ts` — явно маркированный placeholder, бросающий CORE_UNAVAILABLE. Это НЕ расчёт. Корректные запросы analyze/passport пока возвращают 503. Владелец Core должен заменить файл, сохранив `analyze(input: AnalysisInput): AnalysisResult`. Не реализовывать формулы за него.
 
-Frontend НЕ реализован: главная — минимальная служебная страница backend. Реального ключа Yandex нет, живой вызов не проверен. Не утверждать обратное. Публичный деплой отложен пользователем. GitHub push не выполнялся: пользователь попросил пока работать локально.
+Frontend НЕ реализован: главная — минимальная служебная страница backend. Реального ключа Yandex нет, живой вызов не проверен. Не утверждать обратное. Публичный деплой отложен пользователем.
+
+Пользователь затем явно попросил коммит и отправку в GitHub от George. Сделанное опубликовано в `feat/backend` коммитом `00818a1f79a2ebc9bdf479102a66927daa75dfda`, автор George-Grechishnikov. Терминальный git push не авторизован; использовано подключение GitHub с подтверждённым аккаунтом George. Для дальнейших публикаций использовать его Git Data API (blob → tree → commit → update_ref с expected_sha), не хранить токены в файлах. main содержит начальный README; реализация и общий каркас находятся в feat/backend. Локальная ветка синхронизирована с опубликованной историей; старое локальное состояние сохранено в archive/backend-before-github.
 
 ## Продолжить на другом компьютере
 1. Распаковать архив, открыть папку AIbussines. Установить Node 24 и npm (`.nvmrc`).
@@ -43,12 +45,13 @@ POST `https://ai.api.cloud.yandex.net/v1/chat/completions`, Authorization: Api-K
 Сначала прочитай AGENTS.md, контракт и этот файл. Продолжай разработку, сохраняя границы ролей. Не заявляй о выполненных тестах без запуска. После изменений обнови статус ниже и переносимый архив.
 
 ## Статус проверки
-- 33 backend-теста Vitest прошли. Core и Yandex в тестах подменены mock; это не подтверждает математику и реальный доступ к провайдеру.
+- 34 теста Vitest прошли; 5 приёмочных тестов настоящего Core явно пропущены из-за placeholder. В tests/backend.test.ts Core и Yandex подменены mock. В tests/core-api.integration.test.ts mock нет, реальные приёмочные сценарии включатся автоматически после интеграции ядра.
 - TypeScript, ESLint, production build прошли.
 - HTTP smoke на локальном production-сервере: главная 200, chat guided 200, невалидный анализ 400, analyze/passport 503 CORE_UNAVAILABLE.
 - Общий контракт побайтово совпадает с исходным 01-CONTRACT.ts.
 - При установке пришлось поднять @types/node до 22 для Vitest 5 и выбрать ESLint 9 для совместимости peer dependencies плагинов Next. Не устанавливать всё заново через create-next-app.
 - Конфигурация использует обычный `next build` / `next start`, server-only, no-store. В deploy/nginx.conf.example подготовлен шаблон прокси, реального развёртывания нет.
+- Добавлены docs/api-examples.http для frontend и GitHub Actions workflow проверки сборки, тестов и production HTTP smoke без секретов. Статус фактического запуска Actions проверять на GitHub, не путать с локальными проверками.
 
 ## Перенос Git-ветки
 Рядом с архивом будет `AI-Vector-Backend.bundle`. Он содержит локальную ветку и историю без node_modules и секретов. На другом компьютере:
@@ -63,4 +66,4 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Если используется только ZIP, Git-истории в нём нет; исходники полностью включены. Локальный коммит в bundle не опубликован на GitHub. Не создавать PR или merge автоматически без оценки общей базы команды.
+Если используется только ZIP, Git-истории в нём нет; исходники полностью включены. Самый простой перенос теперь — `git clone --branch feat/backend https://github.com/George-Grechishnikov/AIbussines.git`. Не сливать main, frontend и core без проверки совместимости и требований пользователя.
