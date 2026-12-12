@@ -62,8 +62,11 @@ export type ProjectProfile = {
 export type ContractorCase = {
   industry: Industry;
   task: Task;
-  result: Target;
+  result: Target | null;
+  /** Verification of the measured KPI. */
   verified: boolean;
+  /** Legacy demo cases use verified for both signals. */
+  experienceVerified?: boolean;
 };
 
 export type Contractor = {
@@ -84,7 +87,9 @@ export type Contractor = {
   cases: ContractorCase[];
 };
 
-export type MatchingResult = {
+export type MatchVerification = "verified_relevant" | "self_reported";
+
+export type ContractorRanking = {
   complexity: number;
   suggestedFormat: Format;
   matches: {
@@ -97,11 +102,13 @@ export type MatchingResult = {
     deliveryDays: number | null;
     verifiedCases: number;
     relevantCases: number;
+    verification?: MatchVerification;
     reasons: string[];
   }[];
   excluded: { id: string; reasons: string[] }[];
-  demo: true;
 };
+
+export type MatchingResult = ContractorRanking & { demo: true };
 
 export const taskMetrics: Record<Task, Target["metric"][]> = {
   requests: ["automationRate", "timeReduction", "errorRate"],

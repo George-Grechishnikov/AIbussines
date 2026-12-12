@@ -1,0 +1,209 @@
+import { randomInt } from "node:crypto";
+import { NextRequest } from "next/server";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { DEMO_INPUT } from "@/shared/contracts";
+import type { CaseRecord, DeveloperCase, DeveloperProfile, MarketplaceMatchesResponse, MarketplacePassportResponse, ProfileRecord } from "@/shared/marketplace";
+import type { ProjectProfile } from "@/shared/matching";
+import { GET as begin } from "@/app/api/auth/github/route";
+import { GET as callback } from "@/app/api/auth/github/callback/route";
+import { DELETE as logout, GET as session } from "@/app/api/auth/session/route";
+import { GET as getProfile, PUT as saveProfile, POST as submitProfile } from "@/app/api/marketplace/profile/route";
+import { GET as listCases, POST as addCase, PATCH as submitCase, PUT as editCase } from "@/app/api/marketplace/cases/route";
+import { POST as inspectEvidence } from "@/app/api/marketplace/moderation/github/route";
+import { POST as review } from "@/app/api/marketplace/moderation/route";
+import { POST as createPassport } from "@/app/api/marketplace/passports/route";
+import { GET as findMatches } from "@/app/api/marketplace/passports/[id]/matches/route";
+import { database } from "@/server/marketplace/db";
+import { githubEvidencePath } from "@/server/marketplace/github-evidence";
+
+const base = "http://127.0.0.1:3130";
+const testDb = process.env.MARKETPLACE_TEST_DATABASE_URL;
+const engineer = randomInt(100_000, 1_000_000);
+const other = engineer + 1;
+const moderator = engineer + 2;
+const ineligible = engineer + 3;
+let activeIdentity: number;
+const actors: string[] = [];
+
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+function request(path: string, method: Method = "GET", cookie = "", body?: unknown, origin = base) {
+  return new NextRequest(base + path, {
+    method,
+    headers: { Cookie: cookie, Origin: origin, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function login(account: number, destination = "/api/auth/session") {
+  activeIdentity = account;
+  const redirect = begin(request("/api/auth/github?returnTo=" + encodeURIComponent(destination)));
+  expect(redirect.status).toBe(302);
+  const target = new URL(redirect.headers.get("location")!);
+  expect(target.hostname).toBe("github.com");
+  expect(target.searchParams.get("code_challenge_method")).toBe("S256");
+  expect(target.searchParams.get("scope")).toBeNull();
+  const flow = redirect.cookies.get("rosa_github_flow")?.value;
+  expect(flow).toBeTruthy();
+  const browserCookie = "rosa_github_flow=" + encodeURIComponent(flow!);
+  const bad = await callback(request("/api/auth/github/callback?code=abc&state=wrong", "GET", browserCookie));
+  expect(bad.status).toBe(400);
+  const response = await callback(request(
+    "/api/auth/github/callback?code=abc&state=" + target.searchParams.get("state"), "GET", browserCookie,
+  ));
+  expect(response.status).toBe(303);
+  expect(response.headers.get("location")).toBe(base + destination);
+  const authCookie = response.cookies.get("rosa_marketplace_session")!;
+  expect(authCookie.httpOnly).toBe(true);
+  const cookie = "rosa_marketplace_session=" + authCookie.value;
+  const info = await session(request("/api/auth/session", "GET", cookie));
+  const { user } = await info.json();
+  expect(user.githubLogin).toBe(`dev-${account}`);
+  actors.push(user.id);
+  return { cookie, id: user.id };
+}
+
+const profile: DeveloperProfile = {
+  name: "Rosa developer", summary: "Обработка заявок и интеграция с CRM", format: "team", tasks: ["requests"],
+  strategies: ["automation", "ai"], skills: ["api"], integrations: ["crm"], availablePeople: 2,
+  deliveryDays: 23, setupPrice: 55_000, support: true,
+};
+
+const example: DeveloperCase = {
+  title: "Заявки", contribution: "Я написал интеграцию и обработчик заявок.",
+  industry: "retail", task: "requests", evidenceUrls: ["https://github.com/rosa-test/requests/pull/42"], result: null,
+};
+
+const project: ProjectProfile = {
+  industry: "retail", task: "requests", target: { metric: "timeReduction", percent: 45 },
+  requiredSkills: ["api"], requiredIntegrations: ["crm"], requireIndustryExperience: false, requireSupport: true,
+  allowedFormats: [], minTeamSize: 1, deadlineDays: 60, dataComplexity: "low", critical: false, sites: 1,
+};
+
+it("accepts only canonical GitHub repository and PR links for API lookup", () => {
+  expect(githubEvidencePath("https://github.com/owner/project/pull/1")).toEqual({ kind: "pull", path: "/repos/owner/project/pulls/1" });
+  expect(githubEvidencePath("https://github.com.evil.example/owner/project")).toBeNull();
+  expect(githubEvidencePath("https://github.com/owner/project/issues/1")).toBeNull();
+});
+
+describe.skipIf(!testDb)("Marketplace against PostgreSQL", () => {
+  beforeAll(() => {
+    vi.stubEnv("DATABASE_URL", testDb);
+    vi.stubEnv("ROSA_APP_ORIGIN", base);
+    vi.stubEnv("GITHUB_CLIENT_ID", "marketplace-test");
+    vi.stubEnv("GITHUB_CLIENT_SECRET", "fake-test-secret");
+    vi.stubEnv("MARKETPLACE_MODERATOR_IDS", String(moderator));
+    vi.stubGlobal("fetch", vi.fn(async (value: string | URL, init?: RequestInit) => {
+      const url = String(value);
+      if (url === "https://github.com/login/oauth/access_token") {
+        expect((init?.body as URLSearchParams).get("code_verifier")).toMatch(/^[\w-]{43}$/);
+        return Response.json({ access_token: "mocked-token" });
+      }
+      if (url === "https://api.github.com/user") {
+        return Response.json({ id: activeIdentity, login: `dev-${activeIdentity}`, type: "User" });
+      }
+      if (url === "https://api.github.com/repos/rosa-test/requests/pulls/42") {
+        return Response.json({ user: { id: engineer, login: `dev-${engineer}` }, merged: true });
+      }
+      throw new Error("Unexpected upstream URL");
+    }));
+  });
+
+  afterAll(async () => {
+    const db = database();
+    try {
+      await db.query("DELETE FROM marketplace_passports WHERE user_id = ANY($1::uuid[])", [actors]);
+      await db.query("DELETE FROM marketplace_cases WHERE user_id = ANY($1::uuid[])", [actors]);
+      await db.query("DELETE FROM marketplace_profiles WHERE user_id = ANY($1::uuid[])", [actors]);
+      await db.query("DELETE FROM rosa_users WHERE id = ANY($1::uuid[])", [actors]);
+    } finally {
+      await db.end();
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("returns cancelled developer logins to the form without creating a session", async () => {
+    const start = begin(request("/api/auth/github?returnTo=/developer"));
+    const state = new URL(start.headers.get("location")!).searchParams.get("state");
+    const flow = start.cookies.get("rosa_github_flow")!.value;
+    const result = await callback(request(
+      "/api/auth/github/callback?error=access_denied&state=" + state, "GET", "rosa_github_flow=" + encodeURIComponent(flow),
+    ));
+    expect(result.status).toBe(303);
+    expect(result.headers.get("location")).toBe(base + "/developer?login=cancelled");
+    expect(result.cookies.get("rosa_github_flow")?.value).toBe("");
+    expect(result.cookies.has("rosa_marketplace_session")).toBe(false);
+  });
+
+  it("authenticates, moderates real records, ranks eligible verified experience and isolates data", async () => {
+    const first = await login(engineer, "/developer");
+    const second = await login(other);
+    const admin = await login(moderator);
+    const incompatible = await login(ineligible);
+    expect((await getProfile(request("/api/marketplace/profile"))).status).toBe(401);
+
+    const profiles = [
+      { owner: first, details: profile },
+      { owner: second, details: { ...profile, name: "Lower price", setupPrice: 50_000 } },
+      { owner: incompatible, details: { ...profile, name: "Over budget", setupPrice: 990_000 } },
+    ];
+    for (const { owner, details } of profiles) {
+      const route = "/api/marketplace/profile";
+      const save = await saveProfile(request(route, "PUT", owner.cookie, { details, revision: null }));
+      expect(save.status).toBe(200);
+      const draft: ProfileRecord = (await save.json()).profile;
+      const submit = await submitProfile(request(route, "POST", owner.cookie, { action: "submit", revision: draft.revision }));
+      const pending: ProfileRecord = (await submit.json()).profile;
+      const decision = { kind: "profile", approve: true, id: pending.id, revision: pending.revision };
+      expect((await review(request("/api/marketplace/moderation", "POST", owner.cookie, decision))).status).toBe(403);
+      expect((await review(request("/api/marketplace/moderation", "POST", admin.cookie, decision))).status).toBe(200);
+    }
+
+    async function confirmCase(cookie: string) {
+      const add = await addCase(request("/api/marketplace/cases", "POST", cookie, example));
+      expect(add.status).toBe(201);
+      const opened: CaseRecord = (await add.json()).case;
+      const action = { id: opened.id, revision: opened.revision, action: "submit" };
+      const pending: CaseRecord = (await (await submitCase(request("/api/marketplace/cases", "PATCH", cookie, action))).json()).case;
+      const decision = { kind: "case", approve: true, id: pending.id, revision: pending.revision, experienceVerified: true, kpiVerified: false };
+      if (cookie === first.cookie) {
+        const check = await inspectEvidence(request("/api/marketplace/moderation/github", "POST", admin.cookie, { caseId: opened.id, linkIndex: 0 }));
+        expect(await check.json()).toMatchObject({ kind: "pull", accountMatches: true, merged: true });
+        expect((await review(request("/api/marketplace/moderation", "POST", admin.cookie, { ...decision, kpiVerified: true }))).status).toBe(409);
+      }
+      const accepted = await review(request("/api/marketplace/moderation", "POST", admin.cookie, decision));
+      expect(accepted.status).toBe(200);
+      expect((await review(request("/api/marketplace/moderation", "POST", admin.cookie, decision))).status).toBe(409);
+      return (await accepted.json()).case as CaseRecord;
+    }
+
+    const established = await confirmCase(first.cookie);
+    await confirmCase(incompatible.cookie);
+    expect((await editCase(request("/api/marketplace/cases", "PUT", second.cookie, {
+      id: established.id, revision: established.revision, details: example,
+    }))).status).toBe(409);
+    expect(await (await listCases(request("/api/marketplace/cases", "GET", second.cookie))).json()).toEqual({ cases: [] });
+
+    const creation = request("/api/marketplace/passports", "POST", second.cookie, { input: DEMO_INPUT, project });
+    const passportResponse = await createPassport(creation);
+    expect(passportResponse.status).toBe(201);
+    const { passportId } = await passportResponse.json() as MarketplacePassportResponse;
+    const context = { params: Promise.resolve({ id: passportId }) };
+    const path = `/api/marketplace/passports/${passportId}/matches`;
+    expect((await findMatches(request(path, "GET", first.cookie), context)).status).toBe(404);
+    const shortlist = await (await findMatches(request(path, "GET", second.cookie), context)).json() as MarketplaceMatchesResponse;
+    expect(shortlist.matches.map(item => [item.id, item.verification])).toEqual([
+      [first.id, "verified_relevant"], [second.id, "self_reported"],
+    ]);
+    expect(JSON.stringify(shortlist)).not.toContain("https://github.com/rosa-test");
+    expect(shortlist.matches[0]?.verifiedCases).toBe(0);
+
+    const changed = await editCase(request("/api/marketplace/cases", "PUT", first.cookie, {
+      id: established.id, revision: established.revision, details: example,
+    }));
+    expect((await changed.json()).case).toMatchObject({ status: "draft", experienceVerified: false, kpiVerified: false });
+    expect((await logout(request("/api/auth/session", "DELETE", first.cookie, undefined, "https://elsewhere.test"))).status).toBe(403);
+    expect((await logout(request("/api/auth/session", "DELETE", first.cookie))).status).toBe(204);
+    expect(await (await session(request("/api/auth/session", "GET", first.cookie))).json()).toEqual({ user: null });
+  });
+});

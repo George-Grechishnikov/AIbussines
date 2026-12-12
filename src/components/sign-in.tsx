@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, LogOut, Moon, Plus, Sun } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, LogOut, Moon, Plus, Sun } from 'lucide-react';
+import Link from 'next/link';
 import { account, openChat, workspace, type Profile } from '@/lib/client/cabinet';
 import { clearSession, persistSession, restoreSession, type WizardSession } from '@/lib/client/diagnostic';
 import type { Company, Role } from '@/shared/workspace';
@@ -159,6 +160,7 @@ export function SignIn() {
         <button className="cab-link" onClick={() => {setRegister(!register); setError('');}}>
           {register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'}
         </button>
+        <Link className="cab-developer" href="/developer">Кабинет разработчика <ArrowUpRight size={17} aria-hidden="true" /></Link>
       </section> : <>
         <div className="cab-row print-hidden">
           <div><small>{user.name} · {user.email}</small><h1>{labels[page]}</h1></div>

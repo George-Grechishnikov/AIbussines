@@ -32,3 +32,6 @@
 .cabinet .cab-error{color:var(--negative);background:var(--error-paper)}
 @media(max-width:800px){.cab-grid{grid-template-columns:1fr}.cabinet .cab-head{gap:12px;font-size:14px}.cabinet .cab-tabs{gap:4px}.cab-tabs button{padding:9px}.cab-body{margin-top:10px}.cab-tabs .button{margin-left:0}}
 @media print{.cabinet .print-hidden{display:none!important}.cab-body{width:100%;margin:0}}
+
+.cab-developer { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:44px; margin-top:14px; padding-top:10px; border-top:1px solid var(--color-line); color:var(--accent-text); font-weight:600; }
+.cab-developer:hover { text-decoration:underline; text-underline-offset:4px; }

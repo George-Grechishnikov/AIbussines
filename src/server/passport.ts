@@ -1,6 +1,6 @@
 import "server-only";
 import { matchContractors } from "@/core/matching";
-import type { AnalysisInput, Passport, PassportResponse, Solution } from "@/shared/contracts";
+import type { AnalysisInput, AnalysisResult, Passport, PassportResponse, Solution } from "@/shared/contracts";
 import { formats, industries, metrics, tasks } from "@/shared/matching";
 import type { MatchingResult, ProjectProfile } from "@/shared/matching";
 import { demoContractors } from "./contractors";
@@ -51,9 +51,13 @@ function contractorSolutions(matching: MatchingResult): Solution[] {
   }));
 }
 
-export function createPassport(input: AnalysisInput, project?: ProjectProfile): PassportResponse {
+export function createPassport(
+  input: AnalysisInput,
+  project?: ProjectProfile,
+  context?: { result: AnalysisResult; catalog: "marketplace" },
+): PassportResponse {
   // Recalculate on the server. Client-provided results are never accepted.
-  const result = runAnalysis(input);
+  const result = context?.result ?? runAnalysis(input);
   if (result.recommendation === "baseline" || result.recommendation === "prepare") {
     return { passport: null, solutions: [], nextSteps: [...new Set([
       ...result.reasons, ...result.blockers,
@@ -65,7 +69,7 @@ export function createPassport(input: AnalysisInput, project?: ProjectProfile): 
   const assumption = input[strategy];
   // Template KPI only; economic calculations remain entirely inside Core.
   const targetMinutes = input.minutesPerItem * (1 - variant.base.reduction);
-  const matching = project ? matchContractors(project, strategy, input.budget, variant.base.netMonthly, demoContractors) : undefined;
+  const matching = project && !context ? matchContractors(project, strategy, input.budget, variant.base.netMonthly, demoContractors) : undefined;
   const nextSteps = [
     "Согласовать исходные данные, допущения и критерии качества с владельцем процесса.",
     "Уточнить стоимость интеграции и провести ограниченный пилот до масштабирования.",
@@ -100,9 +104,13 @@ export function createPassport(input: AnalysisInput, project?: ProjectProfile): 
         ...(project ? ["Если цена внедрения у исполнителя отличается от расчётной, повторите анализ с уточнённой суммой."] : []),
         ...result.reasons,
       ],
-      exclusions: ["Документ — черновик, не договор и не гарантированный результат.", "Платежи, регистрация, маркетплейс и промышленное внедрение не входят в MVP.", "Каталог демонстрационный; исполнители и эффективность решений не проверены."],
+      exclusions: [
+        "Документ — черновик, не договор и не гарантированный результат.",
+        ...(context ? [] : ["Платежи, регистрация, маркетплейс и промышленное внедрение не входят в MVP.",
+          "Каталог демонстрационный; исполнители и эффективность решений не проверены."]),
+      ],
     },
-    solutions: matching ? contractorSolutions(matching) : selectSolutions(strategy, input.process),
+    solutions: matching ? contractorSolutions(matching) : context ? [] : selectSolutions(strategy, input.process),
     nextSteps,
     ...(matching ? { matching } : {}),
   };
