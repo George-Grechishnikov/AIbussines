@@ -21,6 +21,8 @@ Checkout: `/Users/george/.codex/worktrees/ai-vector-backend/AIbussines`, вет�
 ## Критические ограничения
 Core НЕ готов: `src/core/index.ts` — явно маркированный placeholder, бросающий CORE_UNAVAILABLE. Это НЕ расчёт. Корректные запросы analyze/passport пока возвращают 503. Владелец Core должен заменить файл, сохранив `analyze(input: AnalysisInput): AnalysisResult`. Не реализовывать формулы за него.
 
+Последнее уточнение: появилась промежуточная версия в feat/core, коммит 9ad0642c745568591c9f87f734a635471dfaa4e9. Она была пробно объединена локально: 83 теста прошли, включая проверки настоящего Core через API. Пользователь сразу уточнил: ядро ещё неполное, проект поднимается постепенно. Пробное объединение отменено через git merge --abort; код Core не менялся и в main не публиковался. Продолжать работу по модулям, не объявлять полную готовность ядра по одному успешному набору тестов. В main остаётся 43 пройденных теста и 5 явно ожидающих Core.
+
 Frontend НЕ реализован: главная — минимальная служебная страница backend. Реального ключа Yandex нет, живой вызов не проверен. Не утверждать обратное. Публичный деплой отложен пользователем.
 
 Пользователь затем явно попросил коммит и отправку в GitHub от George. Первая реализация опубликована в `feat/backend` коммитом `00818a1f79a2ebc9bdf479102a66927daa75dfda`, автор George-Grechishnikov. Затем пользователь прямо попросил перенести всё в main: весь готовый backend, каркас, тесты и документация интегрированы в main с сохранением обеих историй. feat/backend сохраняется для дальнейшей разработки. Терминальный git push не авторизован; использовано подключение GitHub с подтверждённым аккаунтом George. Для дальнейших публикаций использовать Git Data API (blob → tree → commit → update_ref с expected_sha), не хранить токены в файлах. Старое локальное состояние сохранено в archive/backend-before-github.
@@ -55,6 +57,7 @@ POST `https://ai.api.cloud.yandex.net/v1/chat/completions`, Authorization: Api-K
 - GitHub Actions №1 для 78e35ce завершился успешно: npm ci, lint, TypeScript, тесты, production build и HTTP smoke прошли на ubuntu-latest / Node 24. https://github.com/George-Grechishnikov/AIbussines/actions/runs/48957169466
 - По просьбе пользователя создан общий живой INTEGRATION.md в main и его копия в feat/backend: как backend помогает frontend/Core, таблица готовности, payload/ошибки, поэтапная интеграция и журнал для участников. Каноническая версия: https://github.com/George-Grechishnikov/AIbussines/blob/main/INTEGRATION.md . Дополнять по фактически проверенным изменениям.
 - Добавлен src/shared/api-client.ts — готовый транспорт для frontend, без server-only импортов и секретов. apiClient.chat/analyze/passport, AbortSignal, таймаут 15 секунд, ApiClientError с code/status/retryAfterSeconds; автоматических retry нет. Документация: docs/frontend-api-client.md. Общий contracts.ts не изменялся.
+- API-клиент опубликован от George в main и feat/backend коммитом 53f4cd8e938be336b74da2a109a03efe4981fec7; обе CI-сборки №5 и №6 успешно завершены. https://github.com/George-Grechishnikov/AIbussines/actions/runs/48958256871
 
 ## Перенос Git-ветки
 Рядом с архивом будет `AI-Vector-Backend.bundle`. Он содержит локальную ветку и историю без node_modules и секретов. На другом компьютере:
