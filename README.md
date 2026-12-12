@@ -85,6 +85,8 @@ npm start
 
 Примеры всех трёх запросов для frontend находятся в `docs/api-examples.http` (можно использовать в REST Client). Прогнозные числа в примерах — только демонстрационные допущения.
 
+Для подключения интерфейса есть готовый клиент `@/shared/api-client`: `apiClient.chat({messages, draft})`, `apiClient.analyze({input})`, `apiClient.passport({input})`. Все методы принимают вторым аргументом `{signal}` для отмены устаревшего запроса. По умолчанию запрос идёт в тот же origin, общий таймаут — 15 секунд, автоматических повторов нет. `ApiClientError` содержит code, status, message и retryAfterSeconds; пользовательская отмена возвращает AbortError. Настройка адреса и таймаута — через createApiClient. Этот модуль не импортирует серверный код и не содержит env или секретов. Подробнее: [docs/frontend-api-client.md](./docs/frontend-api-client.md).
+
 Workflow `.github/workflows/backend.yml` запускает установку по lockfile, lint, TypeScript, тесты, production build и HTTP smoke без секретов при push в main/feat/backend и в pull requests. Настоящий Yandex проверяется отдельно с серверными env.
 
 ## Последующий запуск на сервере

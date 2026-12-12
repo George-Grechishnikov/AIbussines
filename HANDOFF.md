@@ -45,7 +45,7 @@ POST `https://ai.api.cloud.yandex.net/v1/chat/completions`, Authorization: Api-K
 Сначала прочитай AGENTS.md, контракт и этот файл. Продолжай разработку, сохраняя границы ролей. Не заявляй о выполненных тестах без запуска. После изменений обнови статус ниже и переносимый архив.
 
 ## Статус проверки
-- 34 теста Vitest прошли; 5 приёмочных тестов настоящего Core явно пропущены из-за placeholder. В tests/backend.test.ts Core и Yandex подменены mock. В tests/core-api.integration.test.ts mock нет, реальные приёмочные сценарии включатся автоматически после интеграции ядра.
+- 43 теста Vitest прошли; 5 приёмочных тестов настоящего Core явно пропущены из-за placeholder. В tests/backend.test.ts Core и Yandex подменены mock. В tests/core-api.integration.test.ts mock нет, реальные приёмочные сценарии включатся автоматически после интеграции ядра. tests/api-client.test.ts проверяет 9 сценариев транспорта frontend: таймаут, отмена, ошибки сети/прокси, Retry-After, отсутствие автоматических повторов и корректные payload.
 - TypeScript, ESLint, production build прошли.
 - HTTP smoke на локальном production-сервере: главная 200, chat guided 200, невалидный анализ 400, analyze/passport 503 CORE_UNAVAILABLE.
 - Общий контракт побайтово совпадает с исходным 01-CONTRACT.ts.
@@ -54,6 +54,7 @@ POST `https://ai.api.cloud.yandex.net/v1/chat/completions`, Authorization: Api-K
 - Добавлены docs/api-examples.http для frontend и GitHub Actions workflow проверки сборки, тестов и production HTTP smoke без секретов. Статус фактического запуска Actions проверять на GitHub, не путать с локальными проверками.
 - GitHub Actions №1 для 78e35ce завершился успешно: npm ci, lint, TypeScript, тесты, production build и HTTP smoke прошли на ubuntu-latest / Node 24. https://github.com/George-Grechishnikov/AIbussines/actions/runs/48957169466
 - По просьбе пользователя создан общий живой INTEGRATION.md в main и его копия в feat/backend: как backend помогает frontend/Core, таблица готовности, payload/ошибки, поэтапная интеграция и журнал для участников. Каноническая версия: https://github.com/George-Grechishnikov/AIbussines/blob/main/INTEGRATION.md . Дополнять по фактически проверенным изменениям.
+- Добавлен src/shared/api-client.ts — готовый транспорт для frontend, без server-only импортов и секретов. apiClient.chat/analyze/passport, AbortSignal, таймаут 15 секунд, ApiClientError с code/status/retryAfterSeconds; автоматических retry нет. Документация: docs/frontend-api-client.md. Общий contracts.ts не изменялся.
 
 ## Перенос Git-ветки
 Рядом с архивом будет `AI-Vector-Backend.bundle`. Он содержит локальную ветку и историю без node_modules и секретов. На другом компьютере:

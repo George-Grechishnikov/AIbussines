@@ -56,6 +56,8 @@ LLM собирает факты и задаёт вопросы. Core счита�
 
 Примеры готовых запросов: [docs/api-examples.http](https://github.com/George-Grechishnikov/AIbussines/blob/feat/backend/docs/api-examples.http). Подробности и curl: [README backend](https://github.com/George-Grechishnikov/AIbussines/blob/feat/backend/README.md).
 
+Добавлен готовый TypeScript-клиент `@/shared/api-client`: chat, analyze, passport. Он принимает типы общего контракта, умеет отменять запрос через signal, ограничивает ожидание 15 секундами и возвращает ApiClientError с code/status/retryAfterSeconds. Автоматических повторов нет. Frontend может подключить его без изменений своих компонентов со стороны backend. Примеры: [docs/frontend-api-client.md](https://github.com/George-Grechishnikov/AIbussines/blob/main/docs/frontend-api-client.md).
+
 ### Что учитывать в интерфейсе
 
 | Ситуация | Ожидаемое поведение |
@@ -170,3 +172,4 @@ export function analyze(input: AnalysisInput): AnalysisResult;
 | 2026-12-12 | Backend / feat/backend, 78e35ce | Добавлены GitHub Actions, примеры запросов и приёмочные API-тесты настоящего Core | GitHub Actions №1 успешен; 34 теста прошли, 5 ждут Core |
 | 2026-12-12 | Общая документация | Создан этот план постепенного подключения frontend и Core | Следующие записи добавляют участники по мере выполнения |
 | 2026-12-12 | Интеграция / main | По прямой просьбе пользователя весь готовый backend, каркас, тесты и документы перенесены в main | Сохранена история main и backend; Core остаётся placeholder, живой Yandex ещё не проверен |
+| 2026-12-12 | Backend / транспорт для frontend | Добавлен общий типизированный API-клиент с отменой, таймаутом и едиными ошибками | 9 тестов транспорта прошли; всего 43 пройденных теста и 5 ожидающих Core |
