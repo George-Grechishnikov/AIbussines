@@ -1,0 +1,60 @@
+import { ArrowLeft, FileText, ListChecks, Printer } from 'lucide-react';
+import type { PassportResponse } from '@/shared/contracts';
+import { rubles } from '@/lib/client/diagnostic';
+import { InlineNotice } from './process-form';
+
+export function ProjectPassport({ data, error, pending, retry, back }: {
+  data: PassportResponse | null;
+  error: string | null;
+  pending: boolean;
+  retry: () => void;
+  back: () => void;
+}) {
+  return (
+    <>
+      <div className="passport-actions print-hidden">
+        <button type="button" className="button button-outline" onClick={back}><ArrowLeft size={17} aria-hidden="true" /> К отчёту</button>
+        {data?.passport && <button type="button" className="button button-primary" onClick={() => window.print()}><Printer size={17} aria-hidden="true" /> Распечатать / сохранить PDF</button>}
+      </div>
+      {pending && <section className="panel panel-body" role="status">Готовим рекомендации…</section>}
+      {error && <div className="passport-error"><InlineNotice error>{error}</InlineNotice><button type="button" className="button button-outline" onClick={retry}>Попробовать ещё раз</button></div>}
+      {data && (
+        <div className="passport-grid">
+          {data.passport && <article className="panel passport-doc">
+            <div className="panel-head"><div className="panel-icon"><FileText size={21} aria-hidden="true" /></div><div>
+              <h2>{data.passport.title}</h2><p>Черновик технического задания</p>
+            </div></div>
+            <div className="panel-body">
+              <p>{data.passport.goal}</p>
+              <p className="passport-budget">Оценка бюджета <strong>{rubles.format(data.passport.estimatedBudget)}</strong></p>
+              <h3>Требования</h3><ul>{data.passport.requirements.map((item, index) => <li key={index}>{item}</li>)}</ul>
+              <h3>Критерии успеха</h3>
+              <div className="kpi-grid">
+                {data.passport.kpis.map((kpi, index) => (
+                  <section key={index} className="kpi">
+                    <h4>{kpi.name}</h4>
+                    <dl><div><dt>Сейчас</dt><dd>{kpi.baseline}</dd></div><div><dt>Цель</dt><dd>{kpi.target}</dd></div></dl>
+                    <p>{kpi.verification}</p>
+                  </section>
+                ))}
+              </div>
+              <h3>Допущения</h3><ul>{data.passport.assumptions.map((item, index) => <li key={index}>{item}</li>)}</ul>
+              <h3>За рамками пилота</h3><ul>{data.passport.exclusions.map((item, index) => <li key={index}>{item}</li>)}</ul>
+            </div>
+          </article>}
+          <aside className="passport-side">
+            {data.nextSteps.length > 0 && <section className="panel">
+              <div className="panel-head"><div className="panel-icon"><ListChecks size={20} aria-hidden="true" /></div><h2>Следующие шаги</h2></div>
+              <ol className="panel-body next-steps">{data.nextSteps.map((step, index) => <li key={index}>{step}</li>)}</ol>
+            </section>}
+            {data.passport && data.solutions.length > 0 && <section className="panel print-hidden">
+              <div className="panel-head"><div><h2>Условные решения</h2><p>Демонстрационный каталог</p></div></div>
+              <div className="solutions panel-body">{data.solutions.map(solution => <article key={solution.id}><h3>{solution.title}</h3>
+                <p>{solution.description}</p><p className="muted">{solution.reason}</p></article>)}</div>
+            </section>}
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}

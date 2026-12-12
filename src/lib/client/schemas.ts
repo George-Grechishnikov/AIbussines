@@ -1,0 +1,67 @@
+import { z } from 'zod';
+
+const number = z.number();
+const nullableNumber = number.nullable();
+const nullableBoolean = z.boolean().nullable();
+const strings = z.array(z.string());
+const strategy = z.enum(['baseline', 'automation', 'ai']);
+
+export const readinessSchema = z.object({
+  baselineMeasured: nullableBoolean, dataAvailable: nullableBoolean,
+  integrationPossible: nullableBoolean, processOwner: nullableBoolean, dataAccessAllowed: nullableBoolean,
+});
+
+export const draftSchema = z.object({
+  process: z.string().nullable(), monthlyVolume: nullableNumber,
+  minutesPerItem: nullableNumber, hourlyCost: nullableNumber, budget: nullableNumber, readiness: readinessSchema,
+});
+
+export const assumptionSchema = z.object({
+  setupCost: number, monthlyCost: number, timeReduction: number, qualityMeetsTarget: z.boolean(),
+});
+
+export const assumptionsSchema = z.object({
+  realizationFactor: number, automation: assumptionSchema, ai: assumptionSchema,
+});
+
+export const inputSchema = assumptionsSchema.extend({
+  process: z.string(), monthlyVolume: number, minutesPerItem: number,
+  hourlyCost: number, budget: number, readiness: readinessSchema,
+});
+
+export const messageSchema = z.object({
+  role: z.enum(['user', 'assistant']), content: z.string(),
+});
+
+export const chatResponseSchema = z.object({
+  reply: z.string(), draft: draftSchema, missing: strings, mode: z.enum(['llm', 'guided']),
+});
+
+const scenario = z.object({
+  reduction: number, grossMonthly: number, netMonthly: number, netYear: number,
+  roi: nullableNumber, paybackMonths: nullableNumber,
+});
+
+export const resultSchema = z.object({
+  rulesVersion: z.string(), currentMonthlyLabor: number, readinessScore: number,
+  readinessKnownWeight: number, readinessMissing: strings, blockers: strings,
+  variants: z.array(z.object({
+    strategy, conservative: scenario, base: scenario, optimistic: scenario,
+    eligible: z.boolean(), reasons: strings,
+  })).length(3).refine(variants => new Set(variants.map(variant => variant.strategy)).size === 3),
+  recommendation: z.union([strategy, z.literal('prepare')]), reasons: strings,
+});
+
+export const analyzeResponseSchema = z.object({ result: resultSchema });
+
+export const passportResponseSchema = z.object({
+  passport: z.object({
+    title: z.string(), goal: z.string(), requirements: strings, assumptions: strings,
+    exclusions: strings, estimatedBudget: number,
+    kpis: z.array(z.object({ name: z.string(), baseline: z.string(), target: z.string(), verification: z.string() })),
+  }).nullable(),
+  solutions: z.array(z.object({
+    id: z.string(), title: z.string(), description: z.string(), reason: z.string(), demo: z.literal(true),
+  })),
+  nextSteps: strings,
+});

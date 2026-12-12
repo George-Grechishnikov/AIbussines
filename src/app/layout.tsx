@@ -1,18 +1,16 @@
-import type { Metadata } from "next";
-import "./globals.css";
+import type { Metadata } from 'next';
+import '@fontsource-variable/manrope';
+import './globals.css';
 
 export const metadata: Metadata = {
-  title: "AI Vector — Backend",
-  description: "Серверное API диагностики бизнес-процессов",
+  title: { default: 'AI Vector — оценка автоматизации бизнеса', template: '%s | AI Vector' },
+  description: 'Сравните экономический эффект автоматизации и ИИ до внедрения.',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html
-      lang="ru"
-      className="h-full antialiased"
-    >
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="ru">
+      <body><a className="skip-link" href="#main">К основному содержанию</a>{children}</body>
     </html>
   );
 }
