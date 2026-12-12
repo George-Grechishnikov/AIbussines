@@ -7,6 +7,6 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
     limitChat(request);
-    return json(await chat(await parseRequest(request, chatRequestSchema)));
+    return json(await chat(await parseRequest(request, chatRequestSchema), request.signal));
   } catch (error) { return errorResponse(error); }
 }

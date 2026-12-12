@@ -17,12 +17,15 @@ const envelopeSchema = z.object({ choices: z.array(z.object({
 })).min(1) });
 const outputJsonSchema = z.toJSONSchema(llmResponseSchema);
 
-export async function yandexCompletion(request: ChatRequest) {
+export async function yandexCompletion(request: ChatRequest, signal?: AbortSignal) {
+  if (signal?.aborted) return null;
   const config = configSchema.safeParse(process.env);
   if (!config.success || config.data.LLM_MODE === "guided") return null;
   const env = config.data;
   // One bounded request per turn. Unsupported schema or any failure falls back to the questionnaire.
   const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal?.addEventListener("abort", cancel, { once: true });
   const timeout = setTimeout(() => controller.abort(), 12_000);
   try {
     const response = await fetch("https://ai.api.cloud.yandex.net/v1/chat/completions", {
@@ -45,5 +48,8 @@ export async function yandexCompletion(request: ChatRequest) {
     const envelope = envelopeSchema.parse(await readJsonBody(response.body));
     return llmResponseSchema.parse(JSON.parse(envelope.choices[0].message.content));
   } catch { return null; }
-  finally { clearTimeout(timeout); }
+  finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener("abort", cancel);
+  }
 }
