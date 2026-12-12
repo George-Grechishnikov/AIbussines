@@ -1,13 +1,46 @@
+import Link from 'next/link';
+import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import { Brand } from '@/components/brand';
+import { HeroCore } from '@/components/hero-core';
+import { LandingForm } from '@/components/landing-form';
+import { LandingExample } from '@/components/landing-example';
+import { LandingFooter } from '@/components/landing-footer';
+import './landing.css';
+
 export default function Home() {
   return (
-    <main className="mx-auto w-full max-w-3xl px-6 py-20 text-zinc-900">
-      <p className="text-sm font-semibold text-emerald-700">AI VECTOR · BACKEND MVP</p>
-      <h1 className="mt-4 text-4xl font-semibold">Сервер диагностики запущен</h1>
-      <p className="mt-6 leading-7">API готово к подключению интерфейса. Без ключа YandexGPT чат работает в режиме анкеты. Полный интерфейс разрабатывается отдельно.</p>
-      <ul className="mt-8 space-y-3 font-mono text-sm">
-        <li>POST /api/chat</li><li>POST /api/analyze</li><li>POST /api/passport</li>
-      </ul>
-      <p className="mt-8 leading-7 text-zinc-600">Расчёты и паспорт требуют AI Vector Core. Пока ядро не подключено, эти маршруты возвращают CORE_UNAVAILABLE (503). Инструкции запуска и примеры запросов — в README.md репозитория.</p>
-    </main>
+    <div className="landing">
+      <header className="site-header landing-header">
+        <div className="site-shell header-inner">
+          <Brand />
+          <nav aria-label="Навигация по лендингу" className="landing-nav">
+            <a href="#how">Как работает</a>
+            <a href="#example">Пример отчёта</a>
+          </nav>
+          <div className="header-account">
+            <Link href="/auth" className="login-link">Войти</Link>
+            <Link href="/diagnostic" className="button button-outline header-action">К диагностике <ArrowUpRight size={17} aria-hidden="true" /></Link>
+          </div>
+        </div>
+      </header>
+      <main id="main">
+        <section className="hero site-shell">
+          <div className="hero-copy">
+            <p className="landing-eyebrow"><span aria-hidden="true" /> Диагностика бизнес-процессов</p>
+            <h1>Сначала докажи.<br /><em>Потом внедряй.</em></h1>
+            <p className="hero-description">Сравните затраты на ручную работу, автоматизацию и ИИ. Узнайте, что окупится, и получите план пилота.</p>
+            <LandingForm />
+          </div>
+          <HeroCore />
+        </section>
+
+        <div className="site-shell hero-divider">
+          <a href="#example">От исходных данных к решению <ArrowDownRight size={18} aria-hidden="true" /></a>
+          <span>Для диагностики не нужен аккаунт</span>
+        </div>
+        <LandingExample />
+      </main>
+      <LandingFooter />
+    </div>
   );
 }
