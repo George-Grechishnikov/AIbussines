@@ -1,12 +1,23 @@
 import "server-only";
 import type { ChatRequest, ChatResponse } from "@/shared/contracts";
 import { guidedResponse, mergeDraft, missingFields } from "./diagnostic";
+import { supportedRequirements, withProject } from "./project-diagnostic";
+import { gigachatCompletion } from "./gigachat";
 import { yandexCompletion } from "./yandex";
 
 export async function chat(request: ChatRequest, signal?: AbortSignal): Promise<ChatResponse> {
-  if (!request.messages.length || request.messages.at(-1)?.role !== "user") return guidedResponse(request.draft);
-  const completion = await yandexCompletion(request, signal);
-  if (!completion) return guidedResponse(request.draft);
+  const fallback = () => withProject(guidedResponse(request.draft), request.projectDraft);
+  if (!request.messages.length || request.messages.at(-1)?.role !== "user") return fallback();
+  const provider = process.env.LLM_PROVIDER ?? "yandex";
+  if ((process.env.LLM_MODE ?? "auto") !== "auto") return fallback();
+  if (provider !== "gigachat" && provider !== "yandex") return fallback();
+  const complete = provider === "gigachat" ? gigachatCompletion : yandexCompletion;
+  const completion = await complete(request, signal);
+  if (!completion) return fallback();
   const draft = mergeDraft(request.draft, completion.patch);
-  return { reply: completion.reply, draft, missing: missingFields(draft), mode: "llm" };
+  return withProject(
+    { reply: completion.reply, draft, missing: missingFields(draft), mode: "llm" },
+    request.projectDraft,
+    supportedRequirements(completion.projectPatch, completion.evidence, request.messages.at(-1)!.content),
+  );
 }

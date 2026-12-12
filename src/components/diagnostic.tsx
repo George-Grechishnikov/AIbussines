@@ -5,10 +5,13 @@ import { ArrowUpRight, BarChart3, ClipboardList, FileText, LayoutDashboard, Moon
 import Link from 'next/link';
 import { ApiClientError } from '@/shared/api-client';
 import { DEMO_INPUT, EMPTY_DRAFT, type AnalysisInput, type ChatMessage, type PassportResponse } from '@/shared/contracts';
+import type { ProjectProfile } from '@/shared/matching';
+import { projectProfileSchema } from '@/shared/project-schema';
+import { PROJECT_LABELS, projectMissingFields } from '@/shared/project-fields';
 import { errorMessage, requestAnalysis, requestChat, requestPassport } from '@/lib/client/api';
 import {
   defaultAssumptions, demoVolumes, draftFromInput, guidedQuestion, mergeChatDraft, persistSession,
-  restoreSession, takeDescription, type Report, type WizardSession,
+  restoreSession, takeDescription, mergeProjectDraft, type Report, type WizardSession,
 } from '@/lib/client/diagnostic';
 import { AnalysisReport } from './analysis-report';
 import { Brand } from './brand';
@@ -26,6 +29,7 @@ const stages = [
 
 const emptySession: WizardSession = {
   draft: EMPTY_DRAFT, assumptions: defaultAssumptions, messages: [], missing: [], mode: null, demo: false, report: null, simulation: null,
+  projectEnabled: false, projectDraft: {},
 };
 const demoSession: WizardSession = { ...emptySession, draft: draftFromInput(DEMO_INPUT), demo: true };
 
@@ -65,7 +69,7 @@ export function Diagnostic() {
 
     try {
       const draft = { ...snapshot.draft, process: snapshot.draft.process?.trim() || null };
-      const response = await requestChat({ messages: messages.slice(-12), draft }, controller.signal);
+      const response = await requestChat({ messages: messages.slice(-12), draft, ...(snapshot.projectEnabled ? { projectDraft: snapshot.projectDraft } : {}) }, controller.signal);
       if (controller.signal.aborted) return;
       setSession(current => ({
         ...current,
@@ -73,6 +77,8 @@ export function Diagnostic() {
         draft: mergeChatDraft(current.draft, snapshot.draft, response.draft),
         mode: response.mode,
         missing: response.missing,
+        projectDraft: current.projectEnabled && response.projectDraft
+          ? mergeProjectDraft(current.projectDraft, snapshot.projectDraft, response.projectDraft) : current.projectDraft,
       }));
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -166,7 +172,9 @@ export function Diagnostic() {
   function revise(changes: Partial<WizardSession>) {
     stopAnalysis();
     clearPassport();
-    setSession(current => ({ ...current, ...changes, report: null, simulation: null }));
+    const processChanged = changes.draft !== undefined && changes.draft.process !== session.draft.process;
+    if (processChanged) { chatTask.current?.abort(); setChatBusy(false); }
+    setSession(current => ({ ...current, ...changes, ...(processChanged ? { projectDraft: {} } : {}), report: null, simulation: null }));
     setSettings(null);
     setAnalysisBusy(false);
     setAnalysisError(null);
@@ -182,10 +190,10 @@ export function Diagnostic() {
     setStage('process');
   }
 
-  async function runAnalysis(input: AnalysisInput, controller: AbortController, base: boolean) {
+  async function runAnalysis(input: AnalysisInput, controller: AbortController, base: boolean, project?: ProjectProfile) {
     try {
       const { result } = await requestAnalysis({ input }, controller.signal);
-      const report: Report = { input, result };
+      const report: Report = { input, result, ...(project ? { project } : {}) };
       if (controller.signal.aborted) return;
       if (base) {
         setSession(current => ({ ...current, report, simulation: null }));
@@ -201,7 +209,7 @@ export function Diagnostic() {
     }
   }
 
-  function startAnalysis(input: AnalysisInput, base: boolean) {
+  function startAnalysis(input: AnalysisInput, base: boolean, project?: ProjectProfile) {
     stopAnalysis();
     clearPassport();
     const controller = new AbortController();
@@ -210,12 +218,12 @@ export function Diagnostic() {
     setAnalysisBusy(true);
 
     if (base) {
-      void runAnalysis(input, controller, true);
+      void runAnalysis(input, controller, true, project);
     } else {
       setSettings(input);
       debounce.current = setTimeout(() => {
         debounce.current = null;
-        void runAnalysis(input, controller, false);
+        void runAnalysis(input, controller, false, session.report?.project);
       }, 320);
     }
   }
@@ -227,7 +235,13 @@ export function Diagnostic() {
       return;
     }
     const input = { ...session.assumptions, process: process.trim(), monthlyVolume, minutesPerItem, hourlyCost, budget, readiness };
-    startAnalysis(input, true);
+    if (session.projectEnabled) {
+      const missing = projectMissingFields(session.projectDraft);
+      if (missing.length) { setAnalysisError(`Уточните требования: ${missing.map(key => PROJECT_LABELS[key]).join(', ')}.`); return; }
+      const profile = projectProfileSchema.safeParse(session.projectDraft);
+      if (!profile.success) { setAnalysisError('Проверьте требования: числовые значения, списки и соответствие KPI выбранной задаче.'); return; }
+      startAnalysis(input, true, profile.data);
+    } else startAnalysis(input, true);
   }
 
   const report = session.report ? session.simulation ?? session.report : null;
@@ -241,7 +255,7 @@ export function Diagnostic() {
     const controller = new AbortController();
     passportTask.current = controller;
     try {
-      const response = await requestPassport({ input: report.input }, controller.signal);
+      const response = await requestPassport({ input: report.input, ...(report.project ? { project: report.project } : {}) }, controller.signal);
       if (!controller.signal.aborted) setPassport(response);
     } catch (error) {
       if (!controller.signal.aborted) setPassportError(errorMessage(error));
@@ -314,7 +328,10 @@ export function Diagnostic() {
               }} onSend={content => { revise({}); void sendChat(content, session); }} />
             <ProcessForm draft={session.draft} assumptions={session.assumptions} missing={session.missing}
               updateDraft={draft => revise({ draft })} updateAssumptions={assumptions => revise({ assumptions })}
-              onConfirm={confirm} pending={analysisBusy || chatBusy} error={analysisError} mode={session.mode} />
+              onConfirm={confirm} pending={analysisBusy || chatBusy} error={analysisError} mode={session.mode}
+              projectEnabled={session.projectEnabled} projectDraft={session.projectDraft}
+              enableProject={projectEnabled => { chatTask.current?.abort(); setChatBusy(false); revise({ projectEnabled }); }}
+              updateProject={projectDraft => revise({ projectDraft })} />
           </div>
         </>}
         {hydrated && stage === 'report' && report && session.report && <AnalysisReport report={report} settings={settings ?? report.input} original={session.report.input}

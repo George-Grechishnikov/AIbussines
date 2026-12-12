@@ -1,3 +1,5 @@
+import type { MatchingResult, ProjectProfile } from "./matching";
+
 // Скопировать в src/shared/contracts.ts. Не менять без согласования троих.
 export type Strategy = 'baseline' | 'automation' | 'ai';
 export type Readiness = {
@@ -23,13 +25,23 @@ export type AnalysisResult = {
   variants: Variant[]; recommendation: Strategy | 'prepare'; reasons: string[];
 };
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
-export type ChatRequest = { messages: ChatMessage[]; draft: Draft };
-export type ChatResponse = { reply: string; draft: Draft; missing: string[]; mode: 'llm' | 'guided' };
+export type ChatRequest = { projectDraft?: Partial<ProjectProfile>; messages: ChatMessage[]; draft: Draft };
+export type ChatResponse = {
+  projectDraft?: Partial<ProjectProfile>;
+  projectMissing?: string[];
+  project?: ProjectProfile;
+  reply: string; draft: Draft; missing: string[]; mode: 'llm' | 'guided' };
 export type AnalyzeRequest = { input: AnalysisInput };
 export type AnalyzeResponse = { result: AnalysisResult };
 export type Passport = { title: string; goal: string; requirements: string[]; kpis: { name: string; baseline: string; target: string; verification: string }[]; assumptions: string[]; exclusions: string[]; estimatedBudget: number };
 export type Solution = { id: string; title: string; description: string; reason: string; demo: true };
-export type PassportResponse = { passport: Passport | null; solutions: Solution[]; nextSteps: string[] };
+export type PassportRequest = AnalyzeRequest & { project?: ProjectProfile };
+export type PassportResponse = {
+  passport: Passport | null;
+  solutions: Solution[];
+  nextSteps: string[];
+  matching?: MatchingResult;
+};
 export type ApiError = { error: { code: string; message: string } };
 export const EMPTY_DRAFT: Draft = { process: null, monthlyVolume: null, minutesPerItem: null, hourlyCost: null, budget: null, readiness: { baselineMeasured: null, dataAvailable: null, integrationPossible: null, processOwner: null, dataAccessAllowed: null } };
 export const DEMO_INPUT: AnalysisInput = {

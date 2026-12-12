@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { projectDraftSchema, projectProfileSchema } from '@/shared/project-schema';
+export { projectDraftSchema, projectProfileSchema } from '@/shared/project-schema';
 
 const number = z.number();
 const nullableNumber = number.nullable();
@@ -35,6 +37,7 @@ export const messageSchema = z.object({
 
 export const chatResponseSchema = z.object({
   reply: z.string(), draft: draftSchema, missing: strings, mode: z.enum(['llm', 'guided']),
+  projectDraft: projectDraftSchema.optional(), projectMissing: strings.optional(), project: projectProfileSchema.optional(),
 });
 
 const scenario = z.object({
@@ -64,4 +67,12 @@ export const passportResponseSchema = z.object({
     id: z.string(), title: z.string(), description: z.string(), reason: z.string(), demo: z.literal(true),
   })),
   nextSteps: strings,
+  matching: z.object({
+    complexity: number, suggestedFormat: z.enum(['individual', 'team', 'studio', 'integrator']), demo: z.literal(true),
+    matches: z.array(z.object({
+      id: z.string(), name: z.string(), format: z.enum(['individual', 'team', 'studio', 'integrator']),
+      score: number, netYear: number, setupPrice: number, deliveryDays: nullableNumber,
+      verifiedCases: number, relevantCases: number, reasons: strings,
+    })), excluded: z.array(z.object({ id: z.string(), reasons: strings })),
+  }).optional(),
 });

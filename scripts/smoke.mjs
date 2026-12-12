@@ -21,16 +21,16 @@ assert.equal(invalid.status, 400);
 assert.equal(invalid.data.error.code, "INVALID_REQUEST");
 console.log("PASS: invalid analysis rejected");
 
-for (const path of ["/api/analyze", "/api/passport"]) {
-  const response = await post(path, { input: DEMO_INPUT });
-  assert.ok([200, 503].includes(response.status), `Unexpected status ${response.status}`);
-  if (response.status === 503) {
-    assert.equal(response.data.error.code, "CORE_UNAVAILABLE");
-    console.log(`PASS: ${path} explicitly reports absent Core (503)`);
-  } else {
-    assert.ok(path === "/api/analyze" ? response.data.result : "passport" in response.data);
-    console.log(`PASS: ${path} returned integrated Core response (economic acceptance still required)`);
-  }
+for (const [monthlyVolume, recommendation] of [[100, "baseline"], [1000, "automation"], [2000, "ai"]]) {
+  const input = { ...DEMO_INPUT, monthlyVolume };
+  const analysis = await post("/api/analyze", { input });
+  assert.equal(analysis.status, 200);
+  assert.equal(analysis.data.result.recommendation, recommendation);
+  const passport = await post("/api/passport", { input });
+  assert.equal(passport.status, 200);
+  if (monthlyVolume === 100) assert.equal(passport.data.passport, null);
+  else assert.ok(passport.data.passport?.kpis.length);
+  console.log("PASS:", monthlyVolume, recommendation);
 }
 const home = await fetch(base);
 assert.equal(home.status, 200);

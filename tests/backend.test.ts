@@ -31,6 +31,7 @@ function coreResult(recommendation: AnalysisResult["recommendation"] = "automati
 const modelResponse = (content: unknown, finish_reason = "stop") => new Response(JSON.stringify({ choices: [{ finish_reason, message: { content: JSON.stringify(content) } }] }));
 
 beforeEach(() => {
+  vi.stubEnv("LLM_PROVIDER", "yandex");
   vi.stubEnv("LLM_MODE", "auto");
   vi.stubEnv("YANDEX_API_KEY", "test-key-never-return");
   vi.stubEnv("YANDEX_FOLDER_ID", "test-folder");

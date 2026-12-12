@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { DEMO_INPUT, type AnalysisInput, type Draft, type Readiness } from '@/shared/contracts';
 import { DIAGNOSTIC_FIELDS, getDiagnosticFieldLabel } from '@/shared/diagnostic-fields';
-import { assumptionsSchema, draftSchema, inputSchema, messageSchema, resultSchema } from './schemas';
+import { assumptionsSchema, draftSchema, inputSchema, messageSchema, resultSchema, projectDraftSchema, projectProfileSchema } from './schemas';
+import type { ProjectProfile } from '@/shared/matching';
 
 // Keep input controls within the bounds accepted by the diagnostics API.
 export const volumeLimit = 10_000_000;
@@ -51,13 +52,14 @@ export function mergeChatDraft(latest: Draft, sent: Draft, reply: Draft): Draft 
 export const reportSchema = z.object({
   input: inputSchema,
   result: resultSchema,
+  project: projectProfileSchema.optional(),
 });
 
 const savedReportSchema = reportSchema.extend({
   source: z.enum(['api', 'preview']).optional(),
 }).nullable().transform(report => {
   if (!report || report.source === 'preview') return null;
-  return { input: report.input, result: report.result };
+  return { input: report.input, result: report.result, ...(report.project ? { project: report.project } : {}) };
 });
 
 const sessionSchema = z.object({
@@ -69,10 +71,21 @@ const sessionSchema = z.object({
   demo: z.boolean(),
   report: savedReportSchema,
   simulation: savedReportSchema.default(null),
+  projectEnabled: z.boolean().default(false), projectDraft: projectDraftSchema.default({}),
 });
 
 export type WizardSession = z.infer<typeof sessionSchema>;
 export type Report = z.infer<typeof reportSchema>;
+
+// Preserve manual edits made while the chat request was in flight, including explicit unknowns.
+export function mergeProjectDraft(latest: Partial<ProjectProfile>, sent: Partial<ProjectProfile>, reply: Partial<ProjectProfile>) {
+  const updated = { ...latest };
+  for (const key of Object.keys(reply) as (keyof ProjectProfile)[]) {
+    if (key === 'target' && latest.task !== sent.task) continue;
+    if (JSON.stringify(latest[key]) === JSON.stringify(sent[key])) Object.assign(updated, { [key]: reply[key] });
+  }
+  return updated;
+}
 
 const sessionKey = 'ai-vector:diagnostic:v1';
 const intentKey = 'ai-vector:start';

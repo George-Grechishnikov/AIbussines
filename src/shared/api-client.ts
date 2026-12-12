@@ -1,5 +1,5 @@
 import type {
-  AnalyzeRequest, AnalyzeResponse, ChatRequest, ChatResponse, PassportResponse,
+  AnalyzeRequest, AnalyzeResponse, ChatRequest, ChatResponse, PassportRequest, PassportResponse,
 } from "./contracts";
 
 /** Safe to import into client components. Contains no server modules or environment variables. */
@@ -25,8 +25,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function createApiClient({ baseUrl = "", timeoutMs = 15_000, fetcher }: ClientOptions = {}) {
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new RangeError("timeoutMs must be positive");
+export function createApiClient({ baseUrl = "", timeoutMs, fetcher }: ClientOptions = {}) {
+  if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) throw new RangeError("timeoutMs must be positive");
   const base = baseUrl.replace(/\/$/, "");
   async function post<T>(path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
     const controller = new AbortController();
@@ -34,7 +34,8 @@ export function createApiClient({ baseUrl = "", timeoutMs = 15_000, fetcher }: C
     const cancel = () => controller.abort();
     if (options.signal?.aborted) throw new DOMException("Запрос отменён", "AbortError");
     options.signal?.addEventListener("abort", cancel, { once: true });
-    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+    const profileChat = path === "/api/chat" && isRecord(body) && body.projectDraft !== undefined;
+    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs ?? (profileChat ? 30_000 : 15_000));
     try {
       const response = await (fetcher ?? globalThis.fetch)(`${base}${path}`, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -72,7 +73,7 @@ export function createApiClient({ baseUrl = "", timeoutMs = 15_000, fetcher }: C
   return {
     chat: (request: ChatRequest, options?: RequestOptions) => post<ChatResponse>("/api/chat", request, options),
     analyze: (request: AnalyzeRequest, options?: RequestOptions) => post<AnalyzeResponse>("/api/analyze", request, options),
-    passport: (request: AnalyzeRequest, options?: RequestOptions) => post<PassportResponse>("/api/passport", request, options),
+    passport: (request: PassportRequest, options?: RequestOptions) => post<PassportResponse>("/api/passport", request, options),
   };
 }
 

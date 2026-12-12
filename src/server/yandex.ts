@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { ChatRequest } from "@/shared/contracts";
 import { readJsonBody } from "./http";
 import { llmResponseSchema } from "./schemas";
-import { SYSTEM_PROMPT } from "./prompt";
+import { diagnosticPrompt } from "./prompt";
 
 const configSchema = z.object({
   YANDEX_API_KEY: z.string().trim().min(1),
@@ -15,7 +15,7 @@ const configSchema = z.object({
 const envelopeSchema = z.object({ choices: z.array(z.object({
   finish_reason: z.literal("stop"), message: z.object({ content: z.string().min(1).max(16000) }),
 })).min(1) });
-const outputJsonSchema = z.toJSONSchema(llmResponseSchema);
+const outputJsonSchema = z.toJSONSchema(llmResponseSchema, { io: "output" });
 
 export async function yandexCompletion(request: ChatRequest, signal?: AbortSignal) {
   if (signal?.aborted) return null;
@@ -38,8 +38,8 @@ export async function yandexCompletion(request: ChatRequest, signal?: AbortSigna
           ? { type: "json_schema", json_schema: { name: "business_diagnostic", schema: outputJsonSchema } }
           : { type: "json_object" },
         messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: JSON.stringify({ kind: "current_draft_data", draft: request.draft }) },
+          { role: "system", content: diagnosticPrompt(request) },
+          { role: "user", content: JSON.stringify({ kind: "current_draft_data", draft: request.draft, projectDraft: request.projectDraft }) },
           ...request.messages.slice(-12),
         ],
       }),

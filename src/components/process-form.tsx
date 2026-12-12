@@ -4,6 +4,8 @@ import type { ChatMessage, Draft } from '@/shared/contracts';
 import { DIAGNOSTIC_FIELDS, READINESS_OPTIONS } from '@/shared/diagnostic-fields';
 import { productName } from '@/lib/brand';
 import { defaultAssumptions, factFields, guidedQuestion, moneyLimit, readinessFields, strategyTitles, type WizardSession } from '@/lib/client/diagnostic';
+import type { ProjectProfile } from '@/shared/matching';
+import { ProjectRequirements } from './project-requirements';
 
 export function InlineNotice({ children, error = false }: { children: ReactNode; error?: boolean }) {
   return <div className={error ? 'notice notice-error' : 'notice'} role={error ? 'alert' : 'status'}>{children}</div>;
@@ -57,7 +59,7 @@ export function ChatPanel({ messages, mode, pending, rateLimited, error, onSend,
 
 type Assumptions = typeof defaultAssumptions;
 
-export function ProcessForm({ draft, assumptions, missing, updateDraft, updateAssumptions, onConfirm, pending, error, mode }: {
+export function ProcessForm({ draft, assumptions, missing, updateDraft, updateAssumptions, onConfirm, pending, error, mode, projectEnabled, projectDraft, enableProject, updateProject }: {
   draft: Draft;
   assumptions: Assumptions;
   missing: string[];
@@ -67,6 +69,10 @@ export function ProcessForm({ draft, assumptions, missing, updateDraft, updateAs
   pending: boolean;
   error: string | null;
   mode: WizardSession['mode'];
+  projectEnabled: boolean;
+  projectDraft: Partial<ProjectProfile>;
+  enableProject: (enabled: boolean) => void;
+  updateProject: (project: Partial<ProjectProfile>) => void;
 }) {
   const needsAnswer = (key: string, value: string | number | boolean | null) => missing.includes(key) && value === null;
 
@@ -140,9 +146,10 @@ export function ProcessForm({ draft, assumptions, missing, updateDraft, updateAs
             })}
           </div>
         </details>
+        <ProjectRequirements enabled={projectEnabled} value={projectDraft} enable={enableProject} change={updateProject} />
         {error && <InlineNotice error>{error}</InlineNotice>}
         <button type="submit" className="button button-primary button-interactive process-submit" disabled={pending}>
-          <span>{pending ? 'Готовим отчёт…' : 'Подтвердить факты'}</span>
+          <span>{pending ? 'Готовим отчёт…' : projectEnabled ? 'Подтвердить факты и требования' : 'Подтвердить факты'}</span>
           <span className="button-motion" aria-hidden="true"><ArrowRight size={17} /></span>
         </button>
       </div>

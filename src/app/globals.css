@@ -353,3 +353,21 @@ input::placeholder, textarea::placeholder { color: var(--color-muted); opacity: 
   .passport-side { margin-top: 12px; }
   .kpi, .passport-side section { break-inside: avoid; }
 }
+
+.project-requirements { padding-top: 16px; border-top: 1px solid var(--color-line); }
+.project-requirements h3 { margin-bottom: 12px; font-size: 16px; font-weight: 750; }
+.requirements-fields { display: grid; gap: 16px; margin-top: 16px; }
+.requirements-fields .field select { width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid var(--color-line); border-radius: 8px; background: var(--paper); color: var(--color-ink); font-size: 16px; }
+.requirements-fields fieldset { display: grid; gap: 8px; }
+.profile-progress, .candidate header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.profile-progress { font-size:13px; font-weight:700; color:var(--color-brand); }
+.profile-progress progress { flex:1; min-width:90px; height:10px; accent-color:var(--color-brand); }
+.requirements-fields h4 { border-top:1px solid var(--color-line); padding-top:18px; font-weight:780; }
+.candidate { border:1px solid var(--color-line); border-radius:16px; padding:16px; margin-block:14px; background:var(--surface); }
+.candidate header strong { color:var(--accent-text); background:var(--accent); padding:6px 10px; border-radius:24px; font-size:14px; }
+.candidate header h3 { font-weight:800; font-size:17px; }
+.candidate dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); gap:14px; margin:16px 0; }
+.candidate dt,.candidate header span { color:var(--color-muted); font-size:12px; }
+.candidate dd { font-weight:780; font-size:16px; font-variant-numeric:tabular-nums; }
+.candidate summary { color:var(--color-brand); font-weight:700; padding-block:8px; }
+.candidate details { border-top:1px solid var(--color-line); font-size:14px; }

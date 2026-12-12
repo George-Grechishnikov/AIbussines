@@ -1,5 +1,8 @@
 import { z } from "zod";
-import type { AnalysisInput, AnalysisResult, ChatRequest, Draft } from "@/shared/contracts";
+import type { AnalysisInput, AnalysisResult, ChatRequest, Draft, PassportRequest } from "@/shared/contracts";
+import { projectFields, projectDraftSchema, projectProfileSchema } from "@/shared/project-schema";
+export { projectDraftSchema, projectProfileSchema } from "@/shared/project-schema";
+import type { ProjectProfile } from "@/shared/matching";
 
 const nonnegative = z.number().finite().min(0);
 const money = nonnegative.max(1_000_000_000);
@@ -26,15 +29,6 @@ export const patchSchema = z.strictObject({
   readiness: readinessSchema.partial(),
 }).partial();
 export type DraftPatch = z.infer<typeof patchSchema>;
-export const llmResponseSchema = z.strictObject({
-  reply: z.string().trim().min(1).max(1600), patch: patchSchema,
-});
-export const chatRequestSchema = z.strictObject({
-  messages: z.array(z.strictObject({
-    role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(4000),
-  })).max(100),
-  draft: draftSchema,
-}) satisfies z.ZodType<ChatRequest>;
 const assumptionSchema = z.strictObject({
   setupCost: money, monthlyCost: money, timeReduction: fraction, qualityMeetsTarget: z.boolean(),
 });
@@ -44,6 +38,33 @@ export const analysisInputSchema = z.strictObject({
   automation: assumptionSchema, ai: assumptionSchema,
 }) satisfies z.ZodType<AnalysisInput>;
 export const analyzeRequestSchema = z.strictObject({ input: analysisInputSchema });
+
+// Модель иногда явно заполняет неизвестные поля значением null.
+const projectPatchSchema = z.preprocess(value => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const fields = { ...value } as Record<string, unknown>;
+  if (Array.isArray(fields.target) && fields.target.length === 1) fields.target = fields.target[0];
+  for (const key of Object.keys(projectFields.shape) as (keyof ProjectProfile)[]) {
+    if (!projectFields.shape[key].safeParse(fields[key]).success) delete fields[key];
+  }
+  return fields;
+}, projectDraftSchema);
+
+export const llmResponseSchema = z.strictObject({
+  reply: z.string().trim().min(1).max(1600), patch: patchSchema, projectPatch: projectPatchSchema.optional(),
+  evidence: z.record(z.string(), z.string().max(500)).optional(),
+});
+export const chatRequestSchema = z.strictObject({
+  messages: z.array(z.strictObject({
+    role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(4000),
+  })).max(100),
+  draft: draftSchema, projectDraft: projectDraftSchema.optional(),
+}) satisfies z.ZodType<ChatRequest>;
+export const passportRequestSchema = z.strictObject({
+  input: analysisInputSchema,
+  project: projectProfileSchema.optional(),
+}) satisfies z.ZodType<PassportRequest>;
+
 const scenarioSchema = z.strictObject({
   reduction: fraction, grossMonthly: nonnegative,
   netMonthly: z.number().finite(), netYear: z.number().finite(),

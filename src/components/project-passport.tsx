@@ -2,6 +2,7 @@ import { ArrowLeft, FileText, ListChecks, Printer } from 'lucide-react';
 import type { PassportResponse } from '@/shared/contracts';
 import { rubles } from '@/lib/client/diagnostic';
 import { InlineNotice } from './process-form';
+import { formats } from '@/shared/matching';
 
 export function ProjectPassport({ data, error, pending, retry, back }: {
   data: PassportResponse | null;
@@ -47,7 +48,32 @@ export function ProjectPassport({ data, error, pending, retry, back }: {
               <div className="panel-head"><div className="panel-icon"><ListChecks size={20} aria-hidden="true" /></div><h2>Следующие шаги</h2></div>
               <ol className="panel-body next-steps">{data.nextSteps.map((step, index) => <li key={index}>{step}</li>)}</ol>
             </section>}
-            {data.passport && data.solutions.length > 0 && <section className="panel print-hidden">
+            {data.matching && <section className="panel print-hidden">
+              <div className="panel-head"><div><h2>Подбор исполнителя</h2><p>Демонстрационная экспертная оценка</p></div></div>
+              <div className="panel-body">
+                <p>Сложность: {data.matching.complexity}/100. Рекомендуемый формат: {formats[data.matching.suggestedFormat]}.</p>
+                {data.matching.matches.length === 0 && <p>Подходящих исполнителей в демо-каталоге нет. ТЗ сохранено; уточните требования или расширьте поиск.</p>}
+                {data.matching.matches.map(item => <article className="candidate" key={item.id}>
+                  <header><div><h3>{item.name}</h3><span>{formats[item.format]}</span></div>
+                    <strong aria-label={`Оценка ${item.score} из 100`}>{item.score.toLocaleString('ru-RU', {maximumFractionDigits: 1})}/100</strong>
+                  </header>
+                  <dl>
+                    <div><dt>Внедрение</dt><dd>{rubles.format(item.setupPrice)}</dd></div>
+                    <div><dt>Срок</dt><dd>{item.deliveryDays === null ? 'Неизвестен' : `${item.deliveryDays} дн.`}</dd></div>
+                    <div><dt>Прогноз за год</dt><dd>{rubles.format(item.netYear)}</dd></div>
+                    <div><dt>Проверено кейсов</dt><dd>{item.verifiedCases}</dd></div>
+                  </dl>
+                  <details><summary>Как получена оценка</summary>
+                    <p>Перед выбором повторите анализ с ценой исполнителя.</p>
+                    <ul>{item.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
+                  </details>
+                </article>)}
+                {data.matching.excluded.length > 0 && <details><summary>Почему остальные не подошли</summary>
+                  {data.matching.excluded.map(item => <div key={item.id}><strong>{item.id}</strong><ul>{item.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul></div>)}
+                </details>}
+              </div>
+            </section>}
+            {!data.matching && data.passport && data.solutions.length > 0 && <section className="panel print-hidden">
               <div className="panel-head"><div><h2>Условные решения</h2><p>Демонстрационный каталог</p></div></div>
               <div className="solutions panel-body">{data.solutions.map(solution => <article key={solution.id}><h3>{solution.title}</h3>
                 <p>{solution.description}</p><p className="muted">{solution.reason}</p></article>)}</div>

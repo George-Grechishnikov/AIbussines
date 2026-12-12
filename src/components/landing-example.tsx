@@ -83,7 +83,7 @@ export function LandingExample() {
                 {variants.map(variant => {
                   const value = variant.base.netYear;
                   return (
-                    <div className="example-row" key={variant.strategy} data-recommended={variant.strategy === result?.recommendation && variant.strategy !== 'baseline'}>
+                    <div className="example-row" key={variant.strategy} data-recommended={variant.strategy === result?.recommendation}>
                       <span>{strategyTitles[variant.strategy]}</span>
                       <strong>{rubles.format(value)}</strong>
                     </div>
