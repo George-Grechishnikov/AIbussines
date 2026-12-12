@@ -1,5 +1,7 @@
 import { z } from "zod";
-import type { AnalysisInput, AnalysisResult, ChatRequest, Draft } from "@/shared/contracts";
+import type { AnalysisInput, AnalysisResult, ChatRequest, Draft, PassportRequest } from "@/shared/contracts";
+import { formats, industries, metrics, taskMetrics, tasks } from "@/shared/matching";
+import type { ProjectProfile } from "@/shared/matching";
 
 const nonnegative = z.number().finite().min(0);
 const money = nonnegative.max(1_000_000_000);
@@ -44,6 +46,43 @@ export const analysisInputSchema = z.strictObject({
   automation: assumptionSchema, ai: assumptionSchema,
 }) satisfies z.ZodType<AnalysisInput>;
 export const analyzeRequestSchema = z.strictObject({ input: analysisInputSchema });
+
+// Use the shared dictionaries as the source of permitted profile values.
+function dictionaryKey<T extends object>(dictionary: T) {
+  return z.enum(Object.keys(dictionary) as (keyof T & string)[]);
+}
+
+const requirements = z.array(z.string().trim().min(1).max(120)).max(100)
+  .refine(items => new Set(items.map(item => item.toLowerCase())).size === items.length);
+
+export const projectProfileSchema = z.strictObject({
+  industry: dictionaryKey(industries),
+  task: dictionaryKey(tasks),
+  target: z.strictObject({
+    metric: dictionaryKey(metrics),
+    percent: nonnegative.max(100),
+  }),
+  requiredSkills: requirements,
+  requiredIntegrations: requirements,
+  requireProvenTarget: z.boolean().optional(),
+  requireIndustryExperience: z.boolean(),
+  requireSupport: z.boolean(),
+  allowedFormats: z.array(dictionaryKey(formats)).refine(items => new Set(items).size === items.length),
+  minTeamSize: z.int().positive(),
+  deadlineDays: z.int().positive().nullable(),
+  dataComplexity: z.enum(["low", "medium", "high"]),
+  critical: z.boolean(),
+  sites: z.int().positive(),
+}).refine(project => taskMetrics[project.task].includes(project.target.metric), {
+  path: ["target", "metric"],
+  message: "Показатель должен соответствовать выбранной задаче.",
+}) satisfies z.ZodType<ProjectProfile>;
+
+export const passportRequestSchema = z.strictObject({
+  input: analysisInputSchema,
+  project: projectProfileSchema.optional(),
+}) satisfies z.ZodType<PassportRequest>;
+
 const scenarioSchema = z.strictObject({
   reduction: fraction, grossMonthly: nonnegative,
   netMonthly: z.number().finite(), netYear: z.number().finite(),

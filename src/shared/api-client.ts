@@ -1,5 +1,5 @@
 import type {
-  AnalyzeRequest, AnalyzeResponse, ChatRequest, ChatResponse, PassportResponse,
+  AnalyzeRequest, AnalyzeResponse, ChatRequest, ChatResponse, PassportRequest, PassportResponse,
 } from "./contracts";
 
 /** Safe to import into client components. Contains no server modules or environment variables. */
@@ -72,7 +72,7 @@ export function createApiClient({ baseUrl = "", timeoutMs = 15_000, fetcher }: C
   return {
     chat: (request: ChatRequest, options?: RequestOptions) => post<ChatResponse>("/api/chat", request, options),
     analyze: (request: AnalyzeRequest, options?: RequestOptions) => post<AnalyzeResponse>("/api/analyze", request, options),
-    passport: (request: AnalyzeRequest, options?: RequestOptions) => post<PassportResponse>("/api/passport", request, options),
+    passport: (request: PassportRequest, options?: RequestOptions) => post<PassportResponse>("/api/passport", request, options),
   };
 }
 

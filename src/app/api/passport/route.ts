@@ -1,11 +1,11 @@
 import { createPassport } from "@/server/passport";
 import { errorResponse, json, parseRequest } from "@/server/http";
-import { analyzeRequestSchema } from "@/server/schemas";
+import { passportRequestSchema } from "@/server/schemas";
 
 export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
-    const { input } = await parseRequest(request, analyzeRequestSchema);
-    return json(createPassport(input));
+    const { input, project } = await parseRequest(request, passportRequestSchema);
+    return json(createPassport(input, project));
   } catch (error) { return errorResponse(error); }
 }
