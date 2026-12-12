@@ -28,15 +28,6 @@ export const patchSchema = z.strictObject({
   readiness: readinessSchema.partial(),
 }).partial();
 export type DraftPatch = z.infer<typeof patchSchema>;
-export const llmResponseSchema = z.strictObject({
-  reply: z.string().trim().min(1).max(1600), patch: patchSchema,
-});
-export const chatRequestSchema = z.strictObject({
-  messages: z.array(z.strictObject({
-    role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(4000),
-  })).max(100),
-  draft: draftSchema,
-}) satisfies z.ZodType<ChatRequest>;
 const assumptionSchema = z.strictObject({
   setupCost: money, monthlyCost: money, timeReduction: fraction, qualityMeetsTarget: z.boolean(),
 });
@@ -55,7 +46,7 @@ function dictionaryKey<T extends object>(dictionary: T) {
 const requirements = z.array(z.string().trim().min(1).max(120)).max(100)
   .refine(items => new Set(items.map(item => item.toLowerCase())).size === items.length);
 
-export const projectProfileSchema = z.strictObject({
+const projectFields = z.strictObject({
   industry: dictionaryKey(industries),
   task: dictionaryKey(tasks),
   target: z.strictObject({
@@ -73,11 +64,22 @@ export const projectProfileSchema = z.strictObject({
   dataComplexity: z.enum(["low", "medium", "high"]),
   critical: z.boolean(),
   sites: z.int().positive(),
-}).refine(project => taskMetrics[project.task].includes(project.target.metric), {
+});
+export const projectDraftSchema = projectFields.partial();
+export const projectProfileSchema = projectFields.refine(project => taskMetrics[project.task].includes(project.target.metric), {
   path: ["target", "metric"],
   message: "Показатель должен соответствовать выбранной задаче.",
 }) satisfies z.ZodType<ProjectProfile>;
 
+export const llmResponseSchema = z.strictObject({
+  reply: z.string().trim().min(1).max(1600), patch: patchSchema, projectPatch: projectDraftSchema.optional(),
+});
+export const chatRequestSchema = z.strictObject({
+  messages: z.array(z.strictObject({
+    role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(4000),
+  })).max(100),
+  draft: draftSchema, projectDraft: projectDraftSchema.optional(),
+}) satisfies z.ZodType<ChatRequest>;
 export const passportRequestSchema = z.strictObject({
   input: analysisInputSchema,
   project: projectProfileSchema.optional(),

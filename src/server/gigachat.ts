@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { ChatRequest } from "@/shared/contracts";
 import { readJsonBody } from "./http";
-import { SYSTEM_PROMPT } from "./prompt";
+import { diagnosticPrompt } from "./prompt";
 import { llmResponseSchema } from "./schemas";
 
 const configSchema = z.object({
@@ -62,7 +62,7 @@ export async function gigachatCompletion(request: ChatRequest, clientSignal?: Ab
   if (!config.success || clientSignal?.aborted) return null;
 
   // Авторизация и генерация делят общий лимит времени одного хода.
-  const timeout = AbortSignal.timeout(12_000);
+  const timeout = AbortSignal.timeout(request.projectDraft ? 25_000 : 12_000);
   const signal = clientSignal ? AbortSignal.any([clientSignal, timeout]) : timeout;
   try {
     const token = await getToken(config.data, signal);
@@ -83,8 +83,8 @@ export async function gigachatCompletion(request: ChatRequest, clientSignal?: Ab
         max_tokens: 700,
         stream: false,
         messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: JSON.stringify({ kind: "current_draft_data", draft: request.draft }) },
+          { role: "system", content: diagnosticPrompt(request) },
+          { role: "user", content: JSON.stringify({ kind: "current_draft_data", draft: request.draft, projectDraft: request.projectDraft }) },
           ...request.messages.slice(-12),
         ],
       }),

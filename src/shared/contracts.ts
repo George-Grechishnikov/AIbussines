@@ -25,8 +25,12 @@ export type AnalysisResult = {
   variants: Variant[]; recommendation: Strategy | 'prepare'; reasons: string[];
 };
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
-export type ChatRequest = { messages: ChatMessage[]; draft: Draft };
-export type ChatResponse = { reply: string; draft: Draft; missing: string[]; mode: 'llm' | 'guided' };
+export type ChatRequest = { projectDraft?: Partial<ProjectProfile>; messages: ChatMessage[]; draft: Draft };
+export type ChatResponse = {
+  projectDraft?: Partial<ProjectProfile>;
+  projectMissing?: string[];
+  project?: ProjectProfile;
+  reply: string; draft: Draft; missing: string[]; mode: 'llm' | 'guided' };
 export type AnalyzeRequest = { input: AnalysisInput };
 export type AnalyzeResponse = { result: AnalysisResult };
 export type Passport = { title: string; goal: string; requirements: string[]; kpis: { name: string; baseline: string; target: string; verification: string }[]; assumptions: string[]; exclusions: string[]; estimatedBudget: number };
