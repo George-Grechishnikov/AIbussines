@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 
-const defaultWidth = 300;
+const defaultWidth = 256;
 const minWidth = 248;
 const maxWidth = 464;
-const storageKey = 'rasa:chat-sidebar';
+const storageKey = 'rasa:chat-sidebar:v2';
 const mobileQuery = '(max-width:760px)';
 
 type Drag = { pointerId: number; left: number; startingWidth: number; startingContentWidth: number; width: number };

@@ -221,8 +221,8 @@
 .chat-setup .setup-actions { display:flex; flex-wrap:wrap; gap:10px; }
 
 .vector.chat-workspace {
-  --chat-sidebar-width:300px;
-  --chat-sidebar-content-width:300px;
+  --chat-sidebar-width:256px;
+  --chat-sidebar-content-width:256px;
   height:100dvh; min-height:0; padding:0; display:grid;
   grid-template:
     "sidebar header" auto
