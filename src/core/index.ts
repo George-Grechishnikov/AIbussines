@@ -1,7 +1,21 @@
-import type { AnalysisInput, AnalysisResult } from "@/shared/contracts";
+import type { AnalysisInput, AnalysisResult } from "../shared/contracts";
+import { chooseStrategy } from "./decision";
+import { calculateCurrentMonthlyLabor, validateEconomicInput } from "./economics";
+import { assessReadiness } from "./readiness";
 
-/** Integration placeholder only. Core owner replaces this file with the real pure implementation. */
 export function analyze(input: AnalysisInput): AnalysisResult {
-  void input;
-  throw Object.assign(new Error("AI Vector Core is not integrated"), { code: "CORE_UNAVAILABLE" });
+  validateEconomicInput(input);
+  const currentMonthlyLabor = calculateCurrentMonthlyLabor(input);
+  const readiness = assessReadiness(input.readiness);
+  const decision = chooseStrategy(input, currentMonthlyLabor, readiness);
+
+  return {
+    rulesVersion: "mvp-1",
+    currentMonthlyLabor,
+    readinessScore: readiness.score,
+    readinessKnownWeight: readiness.knownWeight,
+    readinessMissing: readiness.missing,
+    blockers: readiness.commonBlockers,
+    ...decision,
+  };
 }
