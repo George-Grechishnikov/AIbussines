@@ -1,10 +1,14 @@
 import Link from 'next/link';
-import { MoveUpRight } from 'lucide-react';
+import { productName } from '@/lib/brand';
 
-export function BrandMark({ size = 21 }: { size?: number }) {
-  return <span className="brand-mark" aria-hidden="true"><MoveUpRight size={size} strokeWidth={2.6} /></span>;
+export function BrandMark() {
+  return <span className="brand-mark" aria-hidden="true">Р</span>;
 }
 
 export function Brand() {
-  return <Link href="/" className="brand" aria-label="AI Vector, главная"><BrandMark /> AI Vector</Link>;
+  return (
+    <Link href="/" className="brand" aria-label={`${productName}, главная`}>
+      <BrandMark /><span>{productName}</span>
+    </Link>
+  );
 }

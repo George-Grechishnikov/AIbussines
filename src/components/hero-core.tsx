@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { BarChart3, ClipboardList, FileText, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { BrandMark } from './brand';
+import { productName } from '@/lib/brand';
 
 const modules = [
   { icon: ClipboardList, title: 'Диагностика', description: 'Фиксируем объём операций, время и стоимость работы.', x: 104, y: 120, path: 'M104 120 Q208 84 279 167' },
@@ -17,9 +18,9 @@ export function HeroCore() {
   const active = modules[current];
 
   return (
-    <figure id="how" className="orbit" aria-label="Как строится расчёт AI Vector">
+    <figure className="orbit" aria-label={`Схема расчёта ${productName}`}>
       <div className="orbit-top">
-        <span>AI Vector Core</span>
+        <span>{productName}</span>
         <span className="orbit-top-note">Схема расчёта</span>
       </div>
       <div className="orbit-map" role="group" aria-label="Этапы расчёта">
@@ -37,7 +38,7 @@ export function HeroCore() {
             <path key={active.title} className="orbit-beam" d={active.path} pathLength="1" />
           </g>
         </svg>
-        <div className="orbit-hub" aria-hidden="true"><BrandMark size={26} /></div>
+        <div className="orbit-hub" aria-hidden="true"><BrandMark /></div>
         {modules.map(({ icon: Icon, x, y, title }, index) => (
           <button key={title} type="button" className="orbit-node" style={{ left: `${100 * x / 560}%`, top: `${100 * y / 320}%` }}
             onClick={() => setCurrent(index)} aria-label={title} aria-pressed={index === current} aria-controls="orbit-detail">

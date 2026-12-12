@@ -76,21 +76,14 @@ export type Report = z.infer<typeof reportSchema>;
 
 const sessionKey = 'ai-vector:diagnostic:v1';
 const intentKey = 'ai-vector:start';
-let pendingDescription = '';
-
-export function startDescription(description: string) {
-  pendingDescription = description;
-  try { sessionStorage.setItem(intentKey, description); } catch { /* Storage is optional. */ }
-}
-
 export function takeDescription() {
-  let description = pendingDescription;
-  pendingDescription = '';
   try {
-    description = sessionStorage.getItem(intentKey) ?? description;
+    const description = sessionStorage.getItem(intentKey) ?? '';
     sessionStorage.removeItem(intentKey);
-  } catch { /* Use the description held for this navigation. */ }
-  return description.slice(0, 300);
+    return description.slice(0, 300);
+  } catch {
+    return '';
+  }
 }
 
 export function restoreSession() {

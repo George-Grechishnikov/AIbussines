@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, BarChart3, ClipboardList, FileText, Play, RotateCcw } from 'lucide-react';
+import { ArrowUpRight, BarChart3, ClipboardList, FileText, LayoutDashboard, Moon, Plus, Sun } from 'lucide-react';
 import Link from 'next/link';
 import { ApiClientError } from '@/shared/api-client';
 import { DEMO_INPUT, EMPTY_DRAFT, type AnalysisInput, type ChatMessage, type PassportResponse } from '@/shared/contracts';
@@ -12,14 +12,16 @@ import {
 } from '@/lib/client/diagnostic';
 import { AnalysisReport } from './analysis-report';
 import { Brand } from './brand';
-import { ChatPanel, InlineNotice, ProcessForm } from './process-form';
+import { ChatPanel, ProcessForm } from './process-form';
 import { ProjectPassport } from './project-passport';
+import { ProjectOverview } from './project-overview';
 
-type Stage = 'process' | 'report' | 'passport';
+type Stage = 'overview' | 'process' | 'report' | 'passport';
 const stages = [
-  { id: 'process', label: 'Диагностика', icon: ClipboardList },
-  { id: 'report', label: 'Отчёт', icon: BarChart3 },
-  { id: 'passport', label: 'Паспорт проекта', icon: FileText },
+  { id: 'overview', label: 'Обзор', mobileLabel: 'Обзор', icon: LayoutDashboard },
+  { id: 'process', label: 'Диагностика', mobileLabel: 'Анализ', icon: ClipboardList },
+  { id: 'report', label: 'Сравнение', mobileLabel: 'Сравнение', icon: BarChart3 },
+  { id: 'passport', label: 'Паспорт проекта', mobileLabel: 'Паспорт', icon: FileText },
 ] as const;
 
 const emptySession: WizardSession = {
@@ -30,7 +32,8 @@ const demoSession: WizardSession = { ...emptySession, draft: draftFromInput(DEMO
 export function Diagnostic() {
   const [session, setSession] = useState(emptySession);
   const [hydrated, setHydrated] = useState(false);
-  const [stage, setStage] = useState<Stage>('process');
+  const [stage, setStage] = useState<Stage>('overview');
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [mobilePane, setMobilePane] = useState<'chat' | 'facts'>('chat');
   const [settings, setSettings] = useState<AnalysisInput | null>(null);
   const [passport, setPassport] = useState<PassportResponse | null>(null);
@@ -92,6 +95,7 @@ export function Diagnostic() {
       const url = new URL(window.location.href);
       const demo = url.searchParams.has('demo');
       const starting = url.searchParams.has('start');
+      const beginning = url.searchParams.has('begin');
       const description = starting ? takeDescription() : '';
       const requestedVolume = Number(url.searchParams.get('volume'));
       const volume = demoVolumes.find(value => value === requestedVolume) ?? DEMO_INPUT.monthlyVolume;
@@ -99,10 +103,12 @@ export function Diagnostic() {
         starting ? { ...emptySession, draft: { ...EMPTY_DRAFT, process: description || null } } :
           restoreSession() ?? emptySession;
 
-      if (demo || starting) window.history.replaceState(null, '', '/diagnostic');
+      if (demo || starting || beginning) window.history.replaceState(null, '', '/diagnostic');
       setSession(initial);
       setMobilePane(initial.demo ? 'facts' : 'chat');
-      if (initial.report) setStage('report');
+      if (beginning || starting) setStage('process');
+      else if (initial.report) setStage('report');
+      try { if (localStorage.getItem('rassa:workspace-theme') === 'dark') setTheme('dark'); } catch { /* Optional preference. */ }
       setHydrated(true);
       if (!demo && description) void sendChat(description, initial);
     });
@@ -125,11 +131,10 @@ export function Diagnostic() {
   }, [chatCooldown]);
 
   useEffect(() => {
-    if (stage !== 'process') {
-      titleRef.current?.focus({ preventScroll: true });
-      window.scrollTo({ top: 0 });
-    }
-  }, [stage]);
+    if (!hydrated) return;
+    titleRef.current?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [hydrated, stage]);
 
   function stopAnalysis() {
     analysisTask.current?.abort();
@@ -144,7 +149,7 @@ export function Diagnostic() {
     setPassportBusy(false);
   }
 
-  function reset(next: WizardSession) {
+  function reset(next: WizardSession, target: Stage = 'process') {
     chatTask.current?.abort();
     stopAnalysis();
     clearPassport();
@@ -155,7 +160,7 @@ export function Diagnostic() {
     setAnalysisBusy(false);
     setChatError(null);
     setAnalysisError(null);
-    setStage('process');
+    setStage(target);
   }
 
   function revise(changes: Partial<WizardSession>) {
@@ -167,13 +172,13 @@ export function Diagnostic() {
     setAnalysisError(null);
   }
 
-  function openProcess() {
+  function openProcess(pane?: 'chat' | 'facts') {
     stopAnalysis();
     clearPassport();
     setSettings(null);
     setAnalysisBusy(false);
     setAnalysisError(null);
-    setMobilePane('facts');
+    setMobilePane(pane ?? (session.demo || session.draft.process ? 'facts' : 'chat'));
     setStage('process');
   }
 
@@ -245,47 +250,68 @@ export function Diagnostic() {
     }
   }
 
-  const title = stage === 'report' ? 'Аналитический отчёт' : stage === 'passport' ? 'Паспорт проекта' : 'Диагностика процесса';
-  const subtitle = stage === 'process' ? 'Опишите задачу и подтвердите исходные данные для оценки.' : report?.input.process;
+  const projectName = session.draft.process?.trim() || 'Новый проект';
+  const titles = { overview: session.draft.process?.trim() || 'Обзор проекта', process: 'Диагностика процесса', report: 'Сравнение вариантов', passport: 'Паспорт проекта' };
+  const subtitle = stage === 'process' ? 'Уточните данные процесса и подтвердите факты.' : stage === 'report' ? 'Горизонт прогноза 12 месяцев' : stage === 'passport' ? report?.input.process : (session.demo ? 'Демонстрационный проект' : null);
+
+  function switchTheme() {
+    const next = theme === 'light' ? 'dark' : 'light';
+    setTheme(next);
+    try { localStorage.setItem('rassa:workspace-theme', next); } catch { /* Optional preference. */ }
+  }
 
   return (
-    <>
-      <header className="site-header print-hidden"><div className="site-shell header-inner">
-        <Brand /><button type="button" className="button button-outline" disabled={!hydrated} onClick={() => reset(emptySession)}><RotateCcw size={16} aria-hidden="true" /> Новый проект</button>
-      </div></header>
-      <main className="site-shell workspace" id="main">
-        <div className="workspace-top print-hidden">
-          <Link className="back-link" href="/"><ArrowLeft size={17} aria-hidden="true" /> На главную</Link>
-          <nav aria-label="Этапы диагностики" className="breadcrumbs">
-            {stages.map(({ id, label, icon: Icon }, index) => (
-              <span className="breadcrumb" key={id}>
-                {index > 0 && <ArrowRight size={13} className="breadcrumb-divider" aria-hidden="true" />}
-                <button type="button" aria-current={id === stage ? 'step' : undefined}
-                  disabled={id === stage || (id !== 'process' && !report) || (id === 'passport' && (analysisBusy || !!analysisError))}
+    <div className="workspace-shell" data-theme={theme}>
+      <header className="workspace-header print-hidden">
+        <Brand />
+        <p className="project-crumb">Проекты <span aria-hidden="true">/</span> <strong>{projectName}</strong></p>
+        <div className="workspace-tools">
+          {session.demo && <span className="workspace-tag">Демопроект</span>}
+          <button type="button" className="mobile-new" aria-label="Новый проект" disabled={!hydrated} onClick={() => reset(emptySession)}>
+            <Plus size={19} aria-hidden="true" />
+          </button>
+          <button type="button" className="theme-toggle" aria-label={theme === 'light' ? 'Тёмная тема' : 'Светлая тема'} onClick={switchTheme}>
+            {theme === 'light' ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
+          </button>
+        </div>
+      </header>
+      <aside className="workspace-rail print-hidden">
+          <div className="rail-brand"><p>{projectName}</p></div>
+          <nav aria-label="Этапы диагностики" className="workspace-steps">
+            {stages.map(({ id, label, mobileLabel, icon: Icon }) => (
+                <button key={id} type="button" aria-current={id === stage ? 'step' : undefined}
+                  disabled={!hydrated || id === stage || ((id === 'report' || id === 'passport') && !report) || (id === 'passport' && (analysisBusy || !!analysisError))}
                   onClick={() => {
+                    if (id === 'overview') setStage('overview');
                     if (id === 'process') openProcess();
                     if (id === 'report') setStage('report');
                     if (id === 'passport') void openPassport();
-                  }}><Icon size={16} aria-hidden="true" /> {label}</button>
-              </span>
+                  }}><Icon size={17} aria-hidden="true" /> <span className="step-desktop">{label}</span><span className="step-mobile">{mobileLabel}</span></button>
             ))}
           </nav>
-        </div>
+          <div className="rail-actions">
+            <button type="button" className="rail-new" disabled={!hydrated} onClick={() => reset(emptySession)}><Plus size={19} aria-hidden="true" /> Новый проект</button>
+            <Link className="rail-home" href="/">На главную <ArrowUpRight size={15} aria-hidden="true" /></Link>
+          </div>
+      </aside>
+      <main className="workspace" id="main">
         <div className="workspace-heading">
-          <div><h1 tabIndex={-1} ref={titleRef}>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
-          {stage === 'process' && hydrated && !session.demo &&
-            <button type="button" className="button button-outline" onClick={() => reset(demoSession)}><Play size={16} aria-hidden="true" /> Загрузить демо</button>}
+          <div><h1 tabIndex={-1} ref={titleRef}>{titles[stage]}</h1>{subtitle && <p>{subtitle}</p>}</div>
         </div>
         {!hydrated && <p role="status">Открываем диагностику…</p>}
+        {hydrated && stage === 'overview' && <ProjectOverview draft={session.draft} demo={session.demo} hasReport={!!report}
+          onStart={() => openProcess()} onOpenFacts={() => openProcess('facts')} onOpenDemo={() => reset(demoSession, 'overview')} />}
         {hydrated && stage === 'process' && <>
-          {session.demo && <InlineNotice><strong>Демо-кейс.</strong> Заявки и исходные цифры приведены для примера.</InlineNotice>}
           <div className="mobile-panes" role="group" aria-label="Вид диагностики">
-            <button type="button" aria-controls="diagnostic-chat" aria-pressed={mobilePane === 'chat'} onClick={() => setMobilePane('chat')}>Диалог</button>
-            <button type="button" aria-controls="diagnostic-facts" aria-pressed={mobilePane === 'facts'} onClick={() => setMobilePane('facts')}>Карточка</button>
+            <button type="button" aria-controls="diagnostic-chat" aria-pressed={mobilePane === 'chat'} onClick={() => setMobilePane('chat')}>Интервью</button>
+            <button type="button" aria-controls="diagnostic-facts" aria-pressed={mobilePane === 'facts'} onClick={() => setMobilePane('facts')}>Факты</button>
           </div>
           <div className="diagnostic-grid" data-mobile-pane={mobilePane}>
             <ChatPanel messages={session.messages} mode={session.mode} pending={chatBusy} rateLimited={chatCooldown > 0} error={chatError} demo={session.demo}
-              onSend={content => { revise({}); void sendChat(content, session); }} />
+              onOpenFacts={() => {
+                setMobilePane('facts');
+                requestAnimationFrame(() => document.getElementById('process-title')?.focus());
+              }} onSend={content => { revise({}); void sendChat(content, session); }} />
             <ProcessForm draft={session.draft} assumptions={session.assumptions} missing={session.missing}
               updateDraft={draft => revise({ draft })} updateAssumptions={assumptions => revise({ assumptions })}
               onConfirm={confirm} pending={analysisBusy || chatBusy} error={analysisError} mode={session.mode} />
@@ -299,6 +325,6 @@ export function Diagnostic() {
         {hydrated && stage === 'passport' && report && <ProjectPassport data={passport}
           error={passportError} pending={passportBusy} retry={() => void openPassport()} back={() => setStage('report')} />}
       </main>
-    </>
+    </div>
   );
 }

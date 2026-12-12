@@ -1,4 +1,4 @@
-# AI Vector
+# Расса ai
 
 Серверная часть MVP на Next.js App Router. Общая база приложения опубликована в `main`; разработка backend ведётся в `feat/backend`. Без БД и регистрации.
 

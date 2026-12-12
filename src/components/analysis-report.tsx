@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowDown, ArrowRight, BarChart3, CircleCheck, RotateCcw, ShieldCheck, SlidersHorizontal, Wallet } from 'lucide-react';
+import { ArrowRight, FileText, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { AnalysisInput, Strategy } from '@/shared/contracts';
 import { getDiagnosticFieldLabel } from '@/shared/diagnostic-fields';
@@ -15,7 +15,7 @@ const scenarios = [
 ] as const;
 type ScenarioKey = typeof scenarios[number]['key'];
 const chartLabels: Record<Strategy, string> = { baseline: 'Как есть', automation: 'Авто', ai: 'ИИ' };
-const colors = { baseline: '#96968c', automation: '#314b3d', ai: '#9eae61' };
+const colors = { baseline: '#8096ac', automation: '#155b60', ai: '#5d929a' };
 const strategyOrder: Strategy[] = ['baseline', 'automation', 'ai'];
 const compact = new Intl.NumberFormat('ru-RU', { notation: 'compact' });
 
@@ -24,13 +24,13 @@ function MoneyChart({ data }: { data: { strategy: Strategy; name: string; year: 
     <div className="report-chart" role="img" aria-label={data.map(item => `${strategyTitles[item.strategy]} ${rubles.format(item.year)}`).join(', ')}>
       <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 320, height: 224 }}>
         <BarChart data={data} margin={{ top: 10, right: 12, bottom: 1, left: 0 }}>
-          <CartesianGrid vertical={false} stroke="#e5eee9" strokeDasharray="4 5" />
-          <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#506359' }} />
-          <YAxis width={67} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#506359' }}
+          <CartesianGrid vertical={false} stroke="var(--color-line)" strokeDasharray="4 5" />
+          <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: 'var(--color-muted)' }} />
+          <YAxis width={67} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: 'var(--color-muted)' }}
             tickFormatter={value => typeof value === 'number' ? compact.format(value) : String(value)} />
-          <Tooltip formatter={value => typeof value === 'number' ? [rubles.format(value), 'Эффект за год'] : '—'}
-            cursor={{ fill: '#f0f7f4' }} />
-          <ReferenceLine y={0} stroke="#90a69a" />
+          <Tooltip formatter={value => typeof value === 'number' ? [rubles.format(value), 'Эффект за год'] : 'Нет данных'}
+            cursor={{ fill: 'var(--surface)' }} />
+          <ReferenceLine y={0} stroke="var(--line-strong)" />
           <Bar dataKey="year" name="Эффект за год" maxBarSize={62} isAnimationActive={false} radius={4}>
             {data.map(item => <Cell key={item.strategy} fill={item.year < 0 ? '#b6534c' : colors[item.strategy]} />)}
           </Bar>
@@ -63,67 +63,41 @@ export function AnalysisReport({ report, settings, original, demo, pending, erro
 }) {
   const [scenario, setScenario] = useState<ScenarioKey>('base');
   const [strategy, setStrategy] = useState<'automation' | 'ai'>('automation');
+  const [showDetails, setShowDetails] = useState(false);
   const { result } = report;
   const assumption = settings[strategy];
   const variants = [...result.variants].sort((a, b) => strategyOrder.indexOf(a.strategy) - strategyOrder.indexOf(b.strategy));
   const chartData = variants.map(variant => ({ strategy: variant.strategy, name: chartLabels[variant.strategy], year: variant[scenario].netYear }));
-  const isInSync = !pending && !error;
+  const recommendsAction = result.recommendation === 'automation' || result.recommendation === 'ai';
 
   return (
     <>
-      {demo && <InlineNotice><strong>Демо-кейс.</strong> Сценарий начат с демонстрационных данных. Прогноз рассчитывает AI Vector Core.</InlineNotice>}
-      <div className="metric-grid">
-        <article className="panel metric">
-          <div className="metric-label"><Wallet size={19} aria-hidden="true" /> Текущие трудозатраты</div>
-          <strong>{rubles.format(result.currentMonthlyLabor)}</strong><span>в месяц</span>
-        </article>
-        <article className="panel metric">
-          <div className="metric-label"><ShieldCheck size={19} aria-hidden="true" /> Готовность к внедрению</div>
-          <strong>{integer.format(result.readinessScore)} <small>/ 100</small></strong>
-          <span>Известный вес критериев: {integer.format(result.readinessKnownWeight)} из 100</span>
-          {result.readinessMissing.length > 0 && <p>Неизвестно: {result.readinessMissing.map(getDiagnosticFieldLabel).join(', ')}</p>}
-          {result.blockers.length > 0 && <ul>{result.blockers.map((item, index) => <li key={index}>{item}</li>)}</ul>}
-        </article>
-        <article className="panel metric recommendation" aria-live="polite">
-          <div className="metric-label"><CircleCheck size={19} aria-hidden="true" /> Рекомендация</div>
-          <strong>{recommendationTitles[result.recommendation]}</strong>
-          <ul>{result.reasons.map((item, index) => <li key={index}>{item}</li>)}</ul>
-        </article>
+      <div className="comparison-tools">
+        <div className="segmented" role="group" aria-label="Сценарий прогноза">
+          {scenarios.map(item => <button key={item.key} type="button" aria-pressed={item.key === scenario} onClick={() => setScenario(item.key)}>{item.title}</button>)}
+        </div>
+        <span>{demo ? 'Прогноз на демоданных' : 'Чистый эффект за первый год'}</span>
       </div>
-      <a className="simulator-jump" href="#sim-title">К настройкам симулятора <ArrowDown size={16} aria-hidden="true" /></a>
-      <div className="report-grid">
-        <section className="panel comparison-panel" aria-labelledby="comparison-title">
-          <div className="panel-head"><div className="panel-icon"><BarChart3 size={20} aria-hidden="true" /></div>
-            <div><h2 id="comparison-title">Сравнение стратегий</h2><p>Прогноз чистого эффекта за первый год</p></div>
-          </div>
-          <div className="panel-body">
-            <div className="segmented" role="group" aria-label="Сценарий прогноза">
-              {scenarios.map(item => <button key={item.key} type="button" aria-pressed={item.key === scenario} onClick={() => setScenario(item.key)}>{item.title}</button>)}
-            </div>
-            <MoneyChart data={chartData} />
-            <div className="comparison-list">
-              {variants.map(variant => {
-                const value = variant[scenario];
-                return <article className="variant" key={variant.strategy}>
-                  <h3><span style={{ backgroundColor: colors[variant.strategy] }} />{strategyTitles[variant.strategy]}</h3>
-                  <dl>
-                    <div><dt>Эффект за год</dt><dd className={value.netYear < 0 ? 'negative' : ''}>{rubles.format(value.netYear)}</dd></div>
-                    <div><dt>Эффект в месяц</dt><dd className={value.netMonthly < 0 ? 'negative' : ''}>{rubles.format(value.netMonthly)}</dd></div>
-                    <div><dt>ROI</dt><dd>{value.roi === null ? '—' : `${decimal.format(value.roi)}%`}</dd></div>
-                    <div><dt>Окупаемость</dt><dd>{variant.strategy === 'baseline' ? '—' : value.paybackMonths === null ? 'Не окупается' : `${decimal.format(value.paybackMonths)} мес.`}</dd></div>
-                  </dl>
-                  {variant.reasons.length > 0 && <p className="muted">{variant.reasons.join(' ')}</p>}
-                </article>;
-              })}
-            </div>
-            <p className="chart-footnote">Версия правил {result.rulesVersion}. Экономический эффект зависит от подтверждения допущений на пилоте.</p>
-          </div>
-        </section>
+      <div className="strategy-grid" aria-busy={pending}>
+        {variants.map(variant => {
+          const value = variant[scenario];
+          const isRecommended = variant.strategy === result.recommendation && variant.strategy !== 'baseline';
+          return (
+            <article key={variant.strategy} className="strategy-card" data-strategy={variant.strategy} data-recommended={isRecommended}>
+              <h2>{strategyTitles[variant.strategy]}</h2>
+              <p className={value.netYear < 0 ? 'negative strategy-value' : 'strategy-value'} key={value.netYear}>
+                {rubles.format(value.netYear)} <small>за год</small>
+              </p>
+              <p className="strategy-period">{variant.strategy === 'baseline' ? 'Показатель для сравнения' : `Эффект в месяц: ${rubles.format(value.netMonthly)}`}</p>
+              {isRecommended && <span className="strategy-leader">Рекомендация ядра</span>}
+            </article>
+          );
+        })}
+      </div>
 
+      <div className="report-grid">
         <section className="panel simulator-panel" aria-labelledby="sim-title">
-          <div className="panel-head"><div className="panel-icon"><SlidersHorizontal size={20} aria-hidden="true" /></div>
-            <div><h2 id="sim-title" tabIndex={-1}>Симулятор</h2><p>Проверьте влияние исходных допущений</p></div>
-          </div>
+          <div className="panel-head"><div className="panel-title"><SlidersHorizontal size={19} aria-hidden="true" /><h2 id="sim-title">Как меняется прогноз</h2></div></div>
           <div className="panel-body simulator-body">
             <RangeField label="Операций в месяц" display={integer.format(settings.monthlyVolume)} value={settings.monthlyVolume}
               max={Math.min(volumeLimit, Math.max(2000, original.monthlyVolume * 2))} update={monthlyVolume => update({ ...settings, monthlyVolume })} />
@@ -131,29 +105,67 @@ export function AnalysisReport({ report, settings, original, demo, pending, erro
               {demoVolumes.map(volume => <button type="button" key={volume} aria-pressed={volume === settings.monthlyVolume}
                 onClick={() => update({ ...settings, monthlyVolume: volume })}>{integer.format(volume)}</button>)}
             </div>}
-            <div className="segmented" role="group" aria-label="Вариант для настройки">
-              <button type="button" aria-pressed={strategy === 'automation'} onClick={() => setStrategy('automation')}>Автоматизация</button>
-              <button type="button" aria-pressed={strategy === 'ai'} onClick={() => setStrategy('ai')}>ИИ</button>
-            </div>
-            <RangeField label="Цена внедрения" display={rubles.format(assumption.setupCost)} value={assumption.setupCost}
-              max={Math.min(moneyLimit, Math.max(500000, original.budget * 2, original[strategy].setupCost))} step="any"
-              update={setupCost => update({ ...settings, [strategy]: { ...assumption, setupCost } })} />
-            <RangeField label="Сокращение времени" display={`${decimal.format(assumption.timeReduction * 100)}%`} value={assumption.timeReduction * 100} max={100}
-              update={percent => update({ ...settings, [strategy]: { ...assumption, timeReduction: percent / 100 } })} />
             <RangeField label="Реализация экономии" display={`${decimal.format(settings.realizationFactor * 100)}%`} value={settings.realizationFactor * 100} max={100}
               update={percent => update({ ...settings, realizationFactor: percent / 100 })} />
-            <button type="button" className="button button-outline" onClick={reset}><RotateCcw size={15} aria-hidden="true" /> Сбросить параметры</button>
+            <details className="assumptions">
+              <summary>Стоимость и сокращение времени</summary>
+              <div className="assumptions-body">
+                <div className="segmented" role="group" aria-label="Вариант для настройки">
+                  <button type="button" aria-pressed={strategy === 'automation'} onClick={() => setStrategy('automation')}>Автоматизация</button>
+                  <button type="button" aria-pressed={strategy === 'ai'} onClick={() => setStrategy('ai')}>ИИ</button>
+                </div>
+                <RangeField label="Цена внедрения" display={rubles.format(assumption.setupCost)} value={assumption.setupCost}
+                  max={Math.min(moneyLimit, Math.max(500000, original.budget * 2, original[strategy].setupCost))} step="any"
+                  update={setupCost => update({ ...settings, [strategy]: { ...assumption, setupCost } })} />
+                <RangeField label="Сокращение времени" display={`${decimal.format(assumption.timeReduction * 100)}%`} value={assumption.timeReduction * 100} max={100}
+                  update={percent => update({ ...settings, [strategy]: { ...assumption, timeReduction: percent / 100 } })} />
+              </div>
+            </details>
+            <button type="button" className="text-button simulator-reset" onClick={reset}><RotateCcw size={15} aria-hidden="true" /> Сбросить параметры</button>
             {pending && <p role="status" className="muted">Обновляем прогноз…</p>}
             {error && <><InlineNotice error>{error} Отображён последний успешный отчёт.</InlineNotice>
               <button type="button" className="text-button" onClick={retry}>Повторить расчёт</button></>}
           </div>
         </section>
+
+        <section className="panel report-decision" aria-labelledby="decision-title">
+          <div className="panel-head"><div className="panel-title"><FileText size={19} aria-hidden="true" /><h2 id="decision-title">{recommendsAction ? 'Паспорт проекта' : 'Следующие шаги'}</h2></div></div>
+          <div className="panel-body">
+            <div className="decision-summary" aria-live="polite">
+              <strong>{recommendationTitles[result.recommendation]}</strong>
+              <ul>{result.reasons.map((item, index) => <li key={index}>{item}</li>)}</ul>
+            </div>
+            <button type="button" disabled={pending || !!error} className="button button-primary" onClick={openPassport}>
+              {recommendsAction ? 'Сформировать паспорт проекта' : 'Открыть следующие шаги'} <ArrowRight size={17} aria-hidden="true" />
+            </button>
+          </div>
+        </section>
       </div>
-      <div className="report-actions">
-        <button type="button" disabled={!isInSync} className="button button-primary" onClick={openPassport}>
-          {result.recommendation === 'baseline' || result.recommendation === 'prepare' ? 'Следующие шаги' : 'Сформировать паспорт проекта'} <ArrowRight size={17} aria-hidden="true" />
-        </button>
-      </div>
+
+      <details className="panel report-details" onToggle={event => setShowDetails(event.currentTarget.open)}>
+        <summary>График, готовность и окупаемость</summary>
+        <div className="panel-body">
+          <p>Текущие трудозатраты: <strong>{rubles.format(result.currentMonthlyLabor)} в месяц</strong></p>
+          <p>Готовность: <strong>{integer.format(result.readinessScore)} из 100</strong>. Известный вес критериев: {integer.format(result.readinessKnownWeight)} из 100.</p>
+          {result.readinessMissing.length > 0 && <p>Неизвестно: {result.readinessMissing.map(getDiagnosticFieldLabel).join(', ')}</p>}
+          {result.blockers.length > 0 && <ul className="report-blockers">{result.blockers.map((item, index) => <li key={index}>{item}</li>)}</ul>}
+          {showDetails && <MoneyChart data={chartData} />}
+          <div className="comparison-list">
+            {variants.map(variant => {
+              const value = variant[scenario];
+              return <article className="variant" key={variant.strategy}>
+                <h3>{strategyTitles[variant.strategy]}</h3>
+                <dl>
+                  <div><dt>ROI</dt><dd>{value.roi === null ? 'Нет данных' : `${decimal.format(value.roi)}%`}</dd></div>
+                  <div><dt>Окупаемость</dt><dd>{variant.strategy === 'baseline' ? 'Не применяется' : value.paybackMonths === null ? 'Не окупается' : `${decimal.format(value.paybackMonths)} мес.`}</dd></div>
+                </dl>
+                {variant.reasons.length > 0 && <p className="muted">{variant.reasons.join(' ')}</p>}
+              </article>;
+            })}
+          </div>
+          <p className="chart-footnote">Версия правил {result.rulesVersion}. Экономический эффект зависит от подтверждения допущений на пилоте.</p>
+        </div>
+      </details>
     </>
   );
 }

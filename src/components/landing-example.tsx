@@ -51,34 +51,29 @@ export function LandingExample() {
   }, [visible, volume, attempt]);
 
   const variants = choices.flatMap(strategy => result?.variants.filter(variant => variant.strategy === strategy) ?? []);
-  const amounts = variants.map(variant => variant.base.netYear);
-  const min = Math.min(0, ...amounts);
-  const max = Math.max(0, ...amounts);
-  const range = max - min || 1;
 
   return (
     <section className="landing-example" id="example" ref={section}>
       <div className="site-shell">
-        <div className="example-heading">
-          <div><p className="landing-eyebrow"><span aria-hidden="true" /> Демо-расчёт</p><h2>Одна задача.<br />Три варианта.</h2></div>
-          <div className="example-intro"><p>Компания обрабатывает заявки вручную. Посмотрите, когда обычная автоматизация выгоднее ИИ и при каком объёме стоит пересмотреть решение.</p>
-            <Link className="example-link" href={`/diagnostic?demo=1&volume=${volume}`}>Открыть демо-кейс <ArrowUpRight size={19} aria-hidden="true" /></Link>
-          </div>
-        </div>
         <div className="example-perspective">
           <div className="example-board">
-            <div className="example-board-head">
-              <strong>Обработка входящих заявок</strong>
-              <div className="example-volume" role="group" aria-label="Заявок в месяц">
-                <span aria-hidden="true">Заявок в месяц</span>
-                {demoVolumes.map(item => (
-                  <button type="button" key={item} aria-pressed={item === volume} onClick={() => { setVolume(item); setVisible(true); }}>
-                    {integer.format(item)}
-                  </button>
-                ))}
-              </div>
+            <div className="example-intro">
+              <p>Демонстрационный кейс</p>
+              <h2>Как быстрее обрабатывать заявки?</h2>
+              <p>Менеджеры разбирают входящие заявки вручную. Измените объём и сравните три подхода.</p>
+              <Link className="example-link" href={`/diagnostic?demo=1&volume=${volume}`}>Открыть демо-кейс <ArrowUpRight size={17} aria-hidden="true" /></Link>
             </div>
             <div className="example-board-content">
+              <div className="example-board-head">
+                <div className="example-volume" role="group" aria-label="Заявок в месяц">
+                  <span aria-hidden="true">Заявок в месяц</span>
+                  {demoVolumes.map(item => (
+                    <button type="button" key={item} aria-pressed={item === volume} onClick={() => { setVolume(item); setVisible(true); }}>
+                      {integer.format(item)}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="example-comparison" aria-busy={!current}>
                 <p className="example-chart-label">Чистый эффект за первый год</p>
                 {current?.error && <div className="example-error" role="alert">
@@ -88,23 +83,15 @@ export function LandingExample() {
                 {variants.map(variant => {
                   const value = variant.base.netYear;
                   return (
-                    <div className="example-row" key={variant.strategy}>
-                      <div><span>{strategyTitles[variant.strategy]}</span><strong>{rubles.format(value)}</strong></div>
-                      <div className="example-bar" aria-hidden="true"
-                        data-sign={value < 0 ? 'negative' : 'positive'} data-strategy={variant.strategy}>
-                        <span className="example-zero" style={{ left: `${-min * 100 / range}%` }} />
-                        <i style={{ left: `${(Math.min(0, value) - min) * 100 / range}%`, width: `${Math.abs(value) * 100 / range}%` }} />
-                      </div>
+                    <div className="example-row" key={variant.strategy} data-recommended={variant.strategy === result?.recommendation && variant.strategy !== 'baseline'}>
+                      <span>{strategyTitles[variant.strategy]}</span>
+                      <strong>{rubles.format(value)}</strong>
                     </div>
                   );
                 })}
                 {!current && <p className="example-pending" role="status">Считаем демо-сценарий…</p>}
               </div>
-              <aside className="example-result" aria-live="polite">
-                <span>Рекомендация</span>
-                {result ? <><strong>{recommendationTitles[result.recommendation]}</strong><p>{result.reasons[0]}</p></> :
-                  <p>{current?.error ? 'Отчёт появится после успешного расчёта.' : 'Готовим отчёт'}</p>}
-              </aside>
+              {result && <p className="example-result" aria-live="polite">{recommendationTitles[result.recommendation]}</p>}
             </div>
           </div>
         </div>

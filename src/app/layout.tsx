@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
 import '@fontsource-variable/manrope';
+import { productName } from '@/lib/brand';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: { default: 'AI Vector — оценка автоматизации бизнеса', template: '%s | AI Vector' },
+  title: { default: `${productName} | Оценка автоматизации бизнеса`, template: `%s | ${productName}` },
   description: 'Сравните экономический эффект автоматизации и ИИ до внедрения.',
 };
 

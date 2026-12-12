@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowUpRight, CircleCheck, LogOut, MoveHorizontal } from 'lucide-react';
 import Link from 'next/link';
+import { productName } from '@/lib/brand';
 import { Brand } from './brand';
 import { TilesSphere } from './tiles-sphere';
 
@@ -38,6 +39,11 @@ export function SignIn() {
         <Brand /><Link className="auth-back" href="/"><ArrowLeft size={16} aria-hidden="true" /> На главную</Link>
       </header>
       <main className="auth-main site-shell" id="main">
+        <section className="auth-art" aria-label="Интерактивная сфера">
+          <TilesSphere />
+          <p>Сначала докажи.<br />Потом внедряй.</p>
+          <span className="auth-art-hint" aria-hidden="true"><MoveHorizontal size={17} /> Потяните, чтобы повернуть</span>
+        </section>
         <section className="auth-card" aria-labelledby="auth-title">
           {profile ?
             <>
@@ -49,7 +55,7 @@ export function SignIn() {
               <button type="button" className="auth-guest" onClick={exit}><LogOut size={15} aria-hidden="true" /> Выйти</button>
             </> :
             <>
-              <h1 id="auth-title">Вход в AI Vector</h1>
+              <h1 id="auth-title">Вход в {productName}</h1>
               <p className="auth-explainer">Демо-профиль доступен в этой вкладке.</p>
               <form className="auth-form" onSubmit={enter}>
                 <label className="field" htmlFor="demo-name">Имя для профиля <span className="auth-optional">(по желанию)</span></label>
@@ -58,12 +64,11 @@ export function SignIn() {
                   <span>Войти в демо</span><span className="button-motion" aria-hidden="true"><ArrowUpRight size={18} /></span>
                 </button>
               </form>
-              <Link className="auth-guest" href="/diagnostic">Продолжить без входа</Link>
+              <div className="auth-demo-entry">
+                <p>Демо без регистрации</p>
+                <Link className="button button-outline" href="/diagnostic?demo=1">Открыть демопроект</Link>
+              </div>
             </>}
-        </section>
-        <section className="auth-art" aria-label="Интерактивная сфера AI Vector">
-          <TilesSphere />
-          <span className="auth-art-hint" aria-hidden="true"><MoveHorizontal size={17} /> Потяните, чтобы повернуть</span>
         </section>
       </main>
     </div>
