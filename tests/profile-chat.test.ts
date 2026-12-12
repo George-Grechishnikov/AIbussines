@@ -62,8 +62,8 @@ describe("Профиль проекта от чата до подбора", () =
   it("собирает профиль по шагам и передаёт подтверждённые требования в паспорт", async () => {
     const { industry, task, target, ...requirements } = project;
     vi.mocked(gigachatCompletion)
-      .mockResolvedValueOnce({ reply: "Какой KPI?", patch: {}, projectPatch: { industry, task } })
-      .mockResolvedValueOnce({ reply: "Проверьте профиль.", patch: {}, projectPatch: { target } });
+      .mockResolvedValueOnce({ reply: "Какой KPI?", patch: {}, projectPatch: { industry, task, critical: false }, evidence: { industry: "сельском хозяйстве", task: "проверяем качество", critical: "выключено" } })
+      .mockResolvedValueOnce({ reply: "Проверьте профиль.", patch: {}, projectPatch: { target }, evidence: { target: "95% дефектов" } });
 
     const first = await ask("В сельском хозяйстве проверяем качество яблок.", requirements);
     expect(first.mode).toBe("llm");
@@ -85,9 +85,21 @@ describe("Профиль проекта от чата до подбора", () =
     expect(result.passport?.kpis.some(kpi => kpi.target.includes("95"))).toBe(true);
   });
 
+  it("сохраняет классификацию и запрашивает неподтверждённые требования", async () => {
+    vi.mocked(gigachatCompletion).mockResolvedValueOnce({
+      reply: "Какой KPI?", patch: {},
+      projectPatch: { industry: "medicine", task: "requests", allowedFormats: ["studio"], critical: true },
+      evidence: { allowedFormats: "только студия", critical: "процесс критичный" },
+    });
+    const result = await ask("В стоматологии теряем заявки. Нужна только студия.", {});
+    expect(result.projectDraft).toEqual({ industry: "medicine", task: "requests", allowedFormats: ["studio"] });
+    expect(result.projectMissing).toContain("critical");
+    expect(result.project).toBeUndefined();
+  });
+
   it("после смены задачи запрашивает подходящий KPI", async () => {
     vi.mocked(gigachatCompletion).mockResolvedValueOnce({
-      reply: "Какой показатель важен?", patch: {}, projectPatch: { task: "forecasting" },
+      reply: "Какой показатель важен?", patch: {}, projectPatch: { task: "forecasting" }, evidence: { task: "прогнозировать спрос" },
     });
     const result = await ask("Вместо сортировки хотим прогнозировать спрос.", project);
     expect(result.projectDraft?.task).toBe("forecasting");

@@ -1,7 +1,7 @@
 import "server-only";
 import type { ChatRequest, ChatResponse } from "@/shared/contracts";
 import { guidedResponse, mergeDraft, missingFields } from "./diagnostic";
-import { withProject } from "./project-diagnostic";
+import { supportedRequirements, withProject } from "./project-diagnostic";
 import { gigachatCompletion } from "./gigachat";
 import { yandexCompletion } from "./yandex";
 
@@ -18,6 +18,6 @@ export async function chat(request: ChatRequest, signal?: AbortSignal): Promise<
   return withProject(
     { reply: completion.reply, draft, missing: missingFields(draft), mode: "llm" },
     request.projectDraft,
-    completion.projectPatch,
+    supportedRequirements(completion.projectPatch, completion.evidence, request.messages.at(-1)!.content),
   );
 }

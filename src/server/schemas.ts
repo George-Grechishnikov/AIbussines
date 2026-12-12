@@ -71,8 +71,20 @@ export const projectProfileSchema = projectFields.refine(project => taskMetrics[
   message: "Показатель должен соответствовать выбранной задаче.",
 }) satisfies z.ZodType<ProjectProfile>;
 
+// Модель иногда явно заполняет неизвестные поля значением null.
+const projectPatchSchema = z.preprocess(value => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const fields = { ...value } as Record<string, unknown>;
+  if (Array.isArray(fields.target) && fields.target.length === 1) fields.target = fields.target[0];
+  for (const key of Object.keys(projectFields.shape) as (keyof ProjectProfile)[]) {
+    if (!projectFields.shape[key].safeParse(fields[key]).success) delete fields[key];
+  }
+  return fields;
+}, projectDraftSchema);
+
 export const llmResponseSchema = z.strictObject({
-  reply: z.string().trim().min(1).max(1600), patch: patchSchema, projectPatch: projectDraftSchema.optional(),
+  reply: z.string().trim().min(1).max(1600), patch: patchSchema, projectPatch: projectPatchSchema.optional(),
+  evidence: z.record(z.string(), z.string().max(500)).optional(),
 });
 export const chatRequestSchema = z.strictObject({
   messages: z.array(z.strictObject({

@@ -48,3 +48,18 @@ export function withProject(
   }
   return result;
 }
+
+export function supportedRequirements(
+  patch: Partial<ProjectProfile> | undefined,
+  evidence: Record<string, string> | undefined,
+  message: string,
+): Partial<ProjectProfile> {
+  const text = message.toLowerCase();
+  const entries = Object.entries(patch ?? {}).filter(([key]) => {
+    // Эти две категории модель определяет по смыслу. Ограничения требуют цитату.
+    if (key === "industry" || key === "task") return true;
+    const quote = evidence?.[key]?.trim().toLowerCase();
+    return quote && text.includes(quote);
+  });
+  return Object.fromEntries(entries);
+}

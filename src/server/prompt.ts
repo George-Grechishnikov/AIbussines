@@ -12,7 +12,7 @@ reply — краткий ответ и один уточняющий вопро�
 
 export function diagnosticPrompt(request: ChatRequest) {
   if (!request.projectDraft) return basePrompt + '\nВерни только JSON {"reply":"...","patch":{}} без Markdown.';
-  return `Верни строго один JSON с тремя обязательными ключами reply, patch и projectPatch без Markdown.
+  return `Верни строго один JSON с четырьмя обязательными ключами reply, patch, projectPatch и evidence без Markdown.
 ${basePrompt}
 Сначала извлеки требования заказчика для подбора исполнителя в projectPatch, даже если карточка процесса уже заполнена. В нём только новые или исправленные требования, неизвестные ключи пропускай.
 Классифицируй явно описанную отрасль industry и задачу task по смыслу. Уточняй неоднозначности.
@@ -23,7 +23,9 @@ requiredSkills и requiredIntegrations — массивы строк. Испол
 minTeamSize, sites и deadlineDays — целые положительные значения. Явно свободный срок — null.
 requireSupport, requireIndustryExperience, requireProvenTarget, critical — логические значения. dataComplexity — low, medium или high.
 Не придумывай обязательные требования. Отличай желаемый KPI от требования доказать его достижение в прошлом. Задавай один вопрос с учётом уже известных ответов и специфики задачи.
-Форма ответа для примера из другой сферы (значения замени данными заказчика, неизвестное пропусти):
-{"reply":"Какой срок?","patch":{},"projectPatch":{"industry":"logistics","task":"routing","target":{"metric":"mileageReduction","percent":10},"allowedFormats":["team"],"requiredSkills":["optimization"],"requiredIntegrations":["ERP"],"requireIndustryExperience":false,"requireProvenTarget":false,"requireSupport":true,"critical":false,"dataComplexity":"medium","sites":1,"minTeamSize":2}}
-Обязательно включи projectPatch в ответ.`;
+Для каждого поля projectPatch верни в evidence по одноимённому ключу короткую дословную цитату из последнего сообщения пользователя. Если прямого подтверждения нет, пропусти поле. Отрасль сама по себе не определяет обязательность опыта, критичность, сложность данных, поддержку или состав команды.
+Пример для другой задачи. Заполняй только поля, подтверждённые словами заказчика.
+{"reply":"Какой срок?","patch":{},"projectPatch":{"industry":"logistics","task":"routing","target":{"metric":"mileageReduction","percent":10},"requiredSkills":["optimization"],"requiredIntegrations":["ERP"],"allowedFormats":["team"],"requireProvenTarget":true},"evidence":{"industry":"логистика","task":"планируем маршруты","target":"снизить пробег на 10%","requiredSkills":"оптимизация","requiredIntegrations":"подключить ERP","allowedFormats":"только команда","requireProvenTarget":"нужны доказанные результаты"}}
+target — один объект с числом, пропусти его при отсутствии процента. industry и task входят только в projectPatch. cameras относится только к requiredIntegrations.
+Обязательно включи projectPatch и evidence в ответ.`;
 }
