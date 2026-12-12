@@ -2,7 +2,7 @@ import type { AnalysisInput, Passport } from "./contracts";
 import type { Format, Industry, MatchingResult, ProjectProfile, Target, Task } from "./matching";
 
 export type MarketplaceSession = {
-  user: { id: string; githubLogin: string; moderator: boolean } | null;
+  user: { id: string; githubLogin: string | null; hasPassword: boolean; moderator: boolean } | null;
 };
 
 export type DeveloperProfile = {

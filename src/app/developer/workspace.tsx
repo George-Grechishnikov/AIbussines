@@ -5,30 +5,18 @@ import { ArrowLeft, ArrowRight, BadgeCheck, ChevronRight, Github, LogOut, Pencil
 import { Brand } from "@/components/brand";
 import type { CaseRecord, DeveloperCase, DeveloperProfile, ProfileRecord } from "@/shared/marketplace";
 import { formats, industries, tasks, metrics } from "@/shared/matching";
+import { Credentials } from "./credentials";
+import { Reviews, Moderation } from "./reviews";
 import { CaseEditor, ProfileEditor, strategies } from "./editor";
 
-type Account = { login: string; profile: ProfileRecord | null; cases: CaseRecord[] };
-type Screen = "profile" | "cases" | "case";
+type Account = { id:string; moderator:boolean; hasPassword:boolean; github:boolean; login: string|null; profile: ProfileRecord | null; cases: CaseRecord[] };
+type Screen = "reviews" | "moderation" | "profile" | "cases" | "case";
 const status = {
   draft: "Черновик", pending: "На проверке", rejected: "Нужны правки",
   approved: "Подтверждён", published: "Опубликован", paused: "Снят с подбора",
 };
 
-class RequestError extends Error {
-  constructor(public status: number, message: string) { super(message); }
-}
-
-async function send<T>(path: string, method: string, data?: unknown): Promise<T> {
-  const response = await fetch("/api/" + path, {
-    method, cache: "no-store",
-    headers: data ? { "Content-Type": "application/json" } : {},
-    body: data ? JSON.stringify(data) : undefined,
-    signal: AbortSignal.timeout(15000),
-  });
-  const result = response.status === 204 ? null : await response.json();
-  if (!response.ok) throw new RequestError(response.status, result?.error?.message || "Не удалось выполнить запрос.");
-  return result;
-}
+import { RequestError, send } from "./request";
 
 function Status({ record }: { record: ProfileRecord | CaseRecord }) {
   return <span className="dev-status" data-status={record.status}>{status[record.status]}</span>;
@@ -65,11 +53,11 @@ function Summary({ item }: { item: ProfileRecord | CaseRecord }) {
   </div>;
 }
 
-export function Workspace({ account }: { account: Account | null }) {
+export function Workspace({ account, loginStatus }: { account: Account | null; loginStatus?: string }) {
   const demo = !account;
   const [profile, setProfile] = useState(account?.profile ?? null);
   const [cases, setCases] = useState(account?.cases ?? []);
-  const [screen, setScreen] = useState<Screen>("profile");
+  const [screen, setScreen] = useState<Screen>(loginStatus ? "reviews" : "profile");
   const [caseId, setCaseId] = useState<string>();
   const [editing, setEditing] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -80,7 +68,7 @@ export function Workspace({ account }: { account: Account | null }) {
   const current = cases.find(item => item.id === caseId);
   const isProfile = screen === "profile";
   const record = isProfile ? profile : current;
-  const form = screen !== "cases" && (!record || editing);
+  const form = (isProfile || screen === "case") && (!record || editing);
   const canSubmit = record && ["draft", "rejected", "paused"].includes(record.status);
   const approved = cases.filter(item => item.experienceVerified).length;
 
@@ -195,10 +183,12 @@ export function Workspace({ account }: { account: Account | null }) {
       <Brand />
       <nav aria-label="Кабинет разработчика">
         <button disabled={busy} aria-current={isProfile ? "page" : undefined} onClick={() => { if (!isProfile || editing) open("profile"); }}>Профиль</button>
-        <button disabled={busy} aria-current={!isProfile ? "page" : undefined} onClick={() => open("cases")}>Кейсы <span>{cases.length}</span></button>
+        <button disabled={busy} aria-current={screen === "case" || screen === "cases" ? "page" : undefined} onClick={() => open("cases")}>Кейсы <span>{cases.length}</span></button>
+        <button disabled={busy} aria-current={screen==="reviews"?"page":undefined} onClick={() => open("reviews")}>Подтверждение опыта</button>
+        {account?.moderator && <button aria-current={screen==="moderation"?"page":undefined} onClick={() => open("moderation")}>Модерация</button>}
       </nav>
       <div className="dev-user">
-        {account && <span><Github size={17} /> @{account.login}</span>}
+        {account?.login && <span><Github size={17} /> @{account.login}</span>}
         <button className="dev-link" disabled={busy} onClick={exit}><LogOut size={17} /> {demo ? "Выйти из демо" : "Выйти"}</button>
       </div>
     </header>
@@ -207,7 +197,7 @@ export function Workspace({ account }: { account: Account | null }) {
       <div>
         {screen === "case" && <button className="dev-link dev-back" disabled={busy} onClick={() => open("cases")}><ArrowLeft size={17} /> Все кейсы</button>}
         <div className="dev-title">
-          <h1 tabIndex={-1} ref={heading}>{isProfile ? "Мой профиль" : screen === "cases" ? "Мои кейсы" : !current ? "Новый кейс" : "Кейс"}</h1>
+          <h1 tabIndex={-1} ref={heading}>{screen==="reviews" ? "Подтверждение опыта" : screen==="moderation" ? "Модерация" : isProfile ? "Мой профиль" : screen === "cases" ? "Мои кейсы" : !current ? "Новый кейс" : "Кейс"}</h1>
           {record && <Status record={record} />}
           {!form && !demo && <button className="dev-refresh" disabled={busy} onClick={refresh} aria-label="Обновить данные" title="Обновить данные"><RefreshCw size={18}/></button>}
         </div>
@@ -218,7 +208,11 @@ export function Workspace({ account }: { account: Account | null }) {
               if (!dirty || window.confirm("Загрузить последнюю версию? Ваши правки будут потеряны.")) refresh();
             }}>Загрузить последнюю версию</button>}
         </div>}
-        {screen === "cases" ? <>
+        {isProfile && account && !account.hasPassword && <details><summary>Добавить вход по почте</summary><Credentials attach/></details>}
+        {screen === "reviews" ? <Reviews key={cases.map(c=>c.id+c.revision).join()} cases={cases} account={account} loginStatus={loginStatus}
+          edit={id => open("case",id,true)} add={() => open(profile ? "case" : "profile")} refresh={refresh}/>
+        : screen === "moderation" && account?.moderator ? <Moderation owner={account.id}/>
+        : screen === "cases" ? <>
           {cases.map(item => <button key={item.id} className="dev-case" disabled={busy} onClick={() => open("case", item.id)}>
             <span><strong>{item.details.title}</strong>{industries[item.details.industry]} · {tasks[item.details.task]}</span>
             <Status record={item} /><ChevronRight size={20} />
@@ -235,9 +229,10 @@ export function Workspace({ account }: { account: Account | null }) {
         </> : record && <>
           <Summary item={record} />
           <div className="dev-actions">
+            {!isProfile && canSubmit && !demo ? <button className="dev-btn" onClick={() => open("reviews")}>Подтвердить опыт</button> :
             <button disabled={busy} className={canSubmit ? "dev-btn" : "dev-link"} onClick={changeStatus}>
-              {canSubmit ? <>Отправить на проверку <ArrowRight /></> : record.status === "pending" ? "Отозвать с проверки" : isProfile ? "Снять с подбора" : "Вернуть в черновики"}
-            </button>
+              {canSubmit ? <>{isProfile ? "Отправить профиль на модерацию" : "Отправить на проверку"} <ArrowRight /></> : record.status === "pending" ? "Отозвать с проверки" : isProfile ? "Снять с подбора" : "Вернуть в черновики"}
+            </button>}
             {record.status !== "pending" && <button className="dev-link" disabled={busy} onClick={() => open(screen, caseId, true)}><Pencil size={16}/>Редактировать</button>}
           </div>
         </>}

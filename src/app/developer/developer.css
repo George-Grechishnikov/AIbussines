@@ -178,3 +178,17 @@
   .dev-case .dev-status { justify-self:start; }
   .dev-actions { gap:12px 18px; }
 }
+.dev-access,.review-card,.review-list {display:grid;gap:16px;min-width:0;overflow-wrap:anywhere}
+.dev-access {margin-top:24px;max-width:440px}
+.dev-access label {display:grid;gap:6px}
+.dev-access input,.review-card textarea {background:var(--paper);border:var(--line);border-radius:14px;padding:12px 16px;width:100%;min-width:0}
+.dev-access .dev-actions,.review-list .dev-actions {margin:0;flex-wrap:wrap}
+.dev-shell .dev-actions [aria-pressed] {padding:10px 15px;border-radius:22px}
+.dev-shell .dev-actions [aria-pressed=true] {background:var(--accent);color:var(--accent-text)}
+.review-card {padding:clamp(16px,3vw,30px);border:var(--line);border-radius:22px;background:var(--paper)}
+.review-card h2 {font-size:23px;font-weight:600}
+.review-card a {color:var(--blue);text-decoration:underline}
+.dev-work .dev-title h1 {overflow-wrap:anywhere}
+.dev-work .dev-header nav {flex-wrap:wrap;gap:6px 16px;height:auto;padding-block:6px}
+.dev-work .dev-header nav button {height:auto;min-height:44px}
+@media(max-width:700px){.dev-work .dev-header nav button{font-size:14px}.dev-access .dev-actions{gap:4px}.dev-access .dev-actions button{padding:9px}.dev-work .dev-title h1{font-size:32px}}

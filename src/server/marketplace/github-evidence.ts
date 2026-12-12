@@ -5,7 +5,7 @@ import { database } from "./db";
 
 const sourceSchema = z.object({
   details: z.object({ evidenceUrls: z.array(z.string()) }),
-  github_id: z.string(),
+  github_id: z.string().nullable(),
 });
 
 export function githubEvidencePath(raw: string) {

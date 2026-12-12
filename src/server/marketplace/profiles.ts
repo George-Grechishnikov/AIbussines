@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { CaseRecord, DeveloperCase, DeveloperProfile, ProfileRecord, ReviewRequest } from "@/shared/marketplace";
 import type { Contractor, ContractorCase } from "@/shared/matching";
 import { ApiFailure } from "@/server/http";
+import { submitCorrection } from "./reviews";
 import { database } from "./db";
 
 const profileColumns = 'user_id AS id, details, status, revision, review_note AS "reviewNote"';
@@ -80,8 +81,9 @@ export async function editCase(owner: string, id: string, revision: number, deta
 }
 
 export async function changeCaseStatus(owner: string, id: string, revision: number, action: "submit" | "withdraw") {
-  const status = action === "submit" ? "pending" : "draft";
-  const allowed = action === "submit" ? ["draft", "rejected"] : ["pending", "approved", "rejected"];
+  if (action === "submit") return submitCorrection(owner, id, revision);
+  const status = "draft";
+  const allowed = ["pending", "approved", "rejected"];
   const { rows } = await database().query<CaseRecord>(
     `UPDATE marketplace_cases SET status = $4, revision = revision + 1,
        experience_verified = false, kpi_verified = false, reviewed_by = NULL, review_note = NULL, updated_at = now()

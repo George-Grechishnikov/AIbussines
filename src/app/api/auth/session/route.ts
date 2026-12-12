@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export async function GET(request: NextRequest) {
   try {
     const actor = await currentActor(request);
-    const user = actor && { id: actor.id, githubLogin: actor.githubLogin, moderator: actor.moderator };
+    const user = actor && { id: actor.id, hasPassword: actor.hasPassword, githubLogin: actor.githubLogin, moderator: actor.moderator };
     return json<MarketplaceSession>({ user });
   } catch (error) { return errorResponse(error); }
 }

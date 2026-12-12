@@ -16,6 +16,7 @@ const noStore = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" 
 const allowedReturnPaths = ["/api/auth/session", "/developer", "/entrepreneur"] as const;
 const returnPath = z.enum(allowedReturnPaths);
 const flowSchema = z.object({
+  ownerSession: z.string().length(64).nullable(),
   state: z.string().regex(tokenPattern),
   verifier: z.string().regex(tokenPattern),
   path: returnPath,
@@ -54,6 +55,13 @@ function githubConfig() {
 
 export function developerLoginAvailable() {
   try {
+    appOrigin();
+    return Boolean(process.env.DATABASE_URL?.trim());
+  } catch { return false; }
+}
+
+export function githubLoginAvailable() {
+  try {
     githubConfig();
     return Boolean(process.env.DATABASE_URL?.trim());
   } catch {
@@ -75,6 +83,9 @@ export function beginGithubLogin(request: NextRequest) {
   const config = githubConfig();
   const path = returnPath.safeParse(request.nextUrl.searchParams.get("returnTo") ?? "/api/auth/session");
   if (!path.success) throw new ApiFailure(400, "INVALID_RETURN_PATH", "Недопустимый адрес возврата.");
+  const linking = request.nextUrl.searchParams.get("link") === "1";
+  const ownerSession = linking ? existingToken(request) : null;
+  if (linking && !ownerSession) throw new ApiFailure(401, "LOGIN_REQUIRED", "Сначала войдите в кабинет.");
   const state = randomToken();
   const verifier = randomToken();
   const challenge = createHash("sha256").update(verifier).digest("base64url");
@@ -87,7 +98,7 @@ export function beginGithubLogin(request: NextRequest) {
     code_challenge_method: "S256",
   }).toString();
   const response = NextResponse.redirect(authorize, { status: 302, headers: noStore });
-  const challengeData = { state, verifier, path: path.data, expiresAt: Date.now() + 600_000 };
+  const challengeData = { ownerSession, state, verifier, path: path.data, expiresAt: Date.now() + 600_000 };
   response.cookies.set(oauthCookie, JSON.stringify(challengeData), cookieOptions(600));
   return response;
 }
@@ -104,6 +115,9 @@ function readFlow(request: NextRequest) {
   if (!flow.success || flow.data.expiresAt < Date.now() || !state || !tokenPattern.test(state) ||
       !timingSafeEqual(Buffer.from(state), Buffer.from(flow.data.state))) {
     throw new ApiFailure(400, "GITHUB_STATE_INVALID", "Начните вход через GitHub заново.");
+  }
+  if (flow.data.ownerSession && flow.data.ownerSession !== existingToken(request)) {
+    throw new ApiFailure(403, "SESSION_CHANGED", "Сеанс изменился. Повторите привязку.");
   }
   return flow.data;
 }
@@ -122,7 +136,7 @@ async function githubJson(url: string, init: RequestInit) {
 }
 
 type CookieSource = { cookies: Pick<NextRequest["cookies"], "get"> };
-function existingToken(request: CookieSource) {
+export function existingToken(request: CookieSource) {
   const token = request.cookies.get(sessionCookie)?.value;
   return token && tokenPattern.test(token) ? tokenHash(token) : null;
 }
@@ -135,7 +149,7 @@ export async function finishGithubLogin(request: NextRequest) {
     if (flow.path !== "/developer") throw error;
     const cancelled = request.nextUrl.searchParams.get("error") === "access_denied";
     const target = new URL("/developer", appOrigin());
-    target.searchParams.set("login", cancelled ? "cancelled" : "failed");
+    target.searchParams.set("login", cancelled ? "cancelled" : error instanceof ApiFailure && error.status === 409 ? "conflict" : "failed");
     const response = NextResponse.redirect(target, { status: 303, headers: noStore });
     clearGithubFlow(response);
     return response;
@@ -161,6 +175,26 @@ async function exchangeCode(request: NextRequest, flow: z.infer<typeof flowSchem
   }));
   if (!identity.success) throw new ApiFailure(502, "GITHUB_USER_INVALID", "GitHub не вернул данные аккаунта.");
 
+  if (flow.ownerSession) {
+    // The session identifies the owner. Never replace a different GitHub identity.
+    const conflict = new ApiFailure(409, "GITHUB_CONFLICT", "Эта привязка недоступна.");
+    try {
+      const result = await db.query(
+        `UPDATE rosa_users u SET github_id = $1, github_login = $2
+         FROM rosa_sessions s WHERE s.user_id = u.id AND s.token_hash = $3
+           AND s.expires_at > now() AND (u.github_id IS NULL OR u.github_id = $1)`,
+        [String(identity.data.id), identity.data.login, flow.ownerSession],
+      );
+      if (!result.rowCount) throw conflict;
+    } catch (error) {
+      if ((error as {code?:string}).code === "23505") throw conflict;
+      throw error;
+    }
+    const response = NextResponse.redirect(new URL(flow.path, config.origin), { status: 303, headers: noStore });
+    clearGithubFlow(response);
+    return response;
+  }
+
   const session = randomToken();
   // Upsert on the permanent numeric GitHub ID. The login can change.
   await db.query(
@@ -184,25 +218,24 @@ export function clearGithubFlow(response: NextResponse) {
   response.cookies.set(oauthCookie, "", cookieOptions(0));
 }
 
-type ActorRow = { id: string; github_id: string; github_login: string };
+type ActorRow = { id: string; github_id: string | null; github_login: string | null; has_password: boolean };
 export async function currentActor(request: CookieSource) {
   const hash = existingToken(request);
   if (!hash) return null;
   const { rows } = await database().query<ActorRow>(
-    `SELECT u.id, u.github_id, u.github_login FROM rosa_sessions s
+    `SELECT u.id, u.github_id, u.github_login, EXISTS(SELECT 1 FROM rosa_credentials c WHERE c.user_id=u.id) AS has_password FROM rosa_sessions s
      JOIN rosa_users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()`,
     [hash],
   );
   const row = rows[0];
   if (!row) return null;
-  const moderators = process.env.MARKETPLACE_MODERATOR_IDS?.split(",").map(value => value.trim()) ?? [];
-  return { id: row.id, githubLogin: row.github_login, githubId: row.github_id, moderator: moderators.includes(row.github_id) };
+  return { id: row.id, githubLogin: row.github_login, githubId: row.github_id, hasPassword: row.has_password, moderator: moderatorFor(row.github_id, row.id) };
 }
 
 export async function requireActor(request: NextRequest) {
   if (request.method !== "GET") assertSameOrigin(request);
   const actor = await currentActor(request);
-  if (!actor) throw new ApiFailure(401, "LOGIN_REQUIRED", "Войдите через GitHub.");
+  if (!actor) throw new ApiFailure(401, "LOGIN_REQUIRED", "Войдите в кабинет исполнителя.");
   return actor;
 }
 
@@ -213,4 +246,21 @@ export async function logout(request: NextRequest) {
   const response = new NextResponse(null, { status: 204, headers: noStore });
   response.cookies.set(sessionCookie, "", cookieOptions(0));
   return response;
+}
+
+export function newSession() {
+  const token = randomToken();
+  return {
+    hash: tokenHash(token),
+    expires: new Date(Date.now() + sessionSeconds * 1000),
+    setCookie(response: NextResponse) {
+      response.cookies.set(sessionCookie, token, cookieOptions(sessionSeconds));
+      clearGithubFlow(response);
+    },
+  };
+}
+
+export function moderatorFor(githubId: string | null, id: string) {
+  if (process.env.MARKETPLACE_MODERATOR_UUIDS?.split(",").some(value => value.trim() === id)) return true;
+  return !!githubId && !!process.env.MARKETPLACE_MODERATOR_IDS?.split(",").some(value => value.trim() === githubId);
 }

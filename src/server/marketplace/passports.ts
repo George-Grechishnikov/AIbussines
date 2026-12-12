@@ -35,6 +35,17 @@ type SavedPassport = {
   rules_version: string;
 };
 
+// Иначе даже чужая задача в той же отрасли добавляла отраслевые баллы.
+// Платежи и неподтверждённый вклад в подбор не передаём.
+async function candidatesFor(project: ProjectProfile) {
+  const catalog = await marketplaceCandidates();
+  return catalog.map(candidate => ({
+    ...candidate,
+    cases: candidate.cases.filter(item => item.experienceVerified && item.task === project.task &&
+      (!project.requireIndustryExperience || item.industry === project.industry)),
+  }));
+}
+
 export async function findMatches(owner: string, passportId: string): Promise<MarketplaceMatchesResponse> {
   const { rows } = await database().query<SavedPassport>(
     `SELECT analysis_input, project_profile, strategy, net_monthly, rules_version
@@ -42,7 +53,7 @@ export async function findMatches(owner: string, passportId: string): Promise<Ma
   );
   const snapshot = rows[0];
   if (!snapshot) throw new ApiFailure(404, "PASSPORT_NOT_FOUND", "Паспорт не найден.");
-  const catalog = await marketplaceCandidates();
+  const catalog = await candidatesFor(snapshot.project_profile);
   const ranking = rankContractors(snapshot.project_profile, snapshot.strategy, snapshot.analysis_input.budget,
     snapshot.net_monthly, catalog, true);
   return {
@@ -61,7 +72,7 @@ export async function matchChatProject(data: CreateMarketplacePassport): Promise
     throw new ApiFailure(422, "PILOT_NOT_RECOMMENDED", result.reasons[0] ?? "Текущая рекомендация не предполагает пилот.");
   }
   const variant = result.variants.find(item => item.strategy === strategy)!;
-  const catalog = await marketplaceCandidates();
+  const catalog = await candidatesFor(data.project);
   const ranking = rankContractors(data.project, strategy, data.input.budget, variant.base.netMonthly, catalog, true, 10);
   const candidates = new Map(catalog.map(item => [item.id, item]));
   return {
@@ -72,7 +83,7 @@ export async function matchChatProject(data: CreateMarketplacePassport): Promise
       return {
         ...match, verification: match.verification ?? "self_reported",
         summary: candidate.summary, skills: candidate.skills, integrations: candidate.integrations,
-        verifiedIndustries: Array.from(new Set(candidate.cases.filter(item => item.experienceVerified).map(item => item.industry))),
+        verifiedIndustries: Array.from(new Set(candidate.cases.map(item => item.industry))),
         contactUrl: candidate.contactUrl,
       };
     }),

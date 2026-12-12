@@ -147,7 +147,7 @@ export function CaseEditor({ initial, save, ...props }: EditorProps<DeveloperCas
           <option value="" disabled>Выберите задачу</option>{choices(tasks)}
         </select></label>
       </div>
-      <label>Ваш вклад<textarea name="contribution" required minLength={10} maxLength={2000} defaultValue={initial?.contribution} rows={4}
+      <label>Ваша роль и вклад команды<textarea name="contribution" required minLength={10} maxLength={2000} defaultValue={initial?.contribution} rows={4}
         placeholder="Что вы сделали лично? Какие технологии использовали? Что изменилось после внедрения?" /></label>
       <label className="dev-check"><input type="checkbox" checked={measured} onChange={e => setMeasured(e.target.checked)} /> Есть измеримый результат</label>
       {measured && (task ? <div className="dev-row" key={task}>
@@ -160,7 +160,7 @@ export function CaseEditor({ initial, save, ...props }: EditorProps<DeveloperCas
     </section>
     <section>
       <h2>Материалы для проверки</h2>
-      <p>Добавьте публичный репозиторий GitHub, pull request или страницу портфолио, где виден ваш вклад.</p>
+      <p>Укажите, кто и что сделал. Подойдут публичный GitHub, PR, портфолио или отзыв. Прикладывайте только разрешённые к показу материалы без секретов и данных клиентов.</p>
       {links.map((link, index) => <div className="dev-url" key={index}>
         <Link2 aria-hidden="true" size={18} />
         <input aria-label={`Ссылка ${index + 1}`} required type="url" maxLength={1200} placeholder="https://" value={link}

@@ -13,6 +13,7 @@ import { DELETE as logout, GET as session } from "@/app/api/auth/session/route";
 import { GET as getProfile, PUT as saveProfile, POST as submitProfile } from "@/app/api/marketplace/profile/route";
 import { GET as listCases, POST as addCase, PATCH as submitCase, PUT as editCase } from "@/app/api/marketplace/cases/route";
 import { POST as inspectEvidence } from "@/app/api/marketplace/moderation/github/route";
+import { GET as getReviews, POST as startReview, PATCH as pay } from "@/app/api/marketplace/reviews/route";
 import { POST as review } from "@/app/api/marketplace/moderation/route";
 import { POST as createPassport } from "@/app/api/marketplace/passports/route";
 import { GET as findMatches } from "@/app/api/marketplace/passports/[id]/matches/route";
@@ -91,6 +92,8 @@ it("accepts only canonical GitHub repository and PR links for API lookup", () =>
 describe.skipIf(!testDb)("Marketplace against PostgreSQL", () => {
   beforeAll(() => {
     vi.stubEnv("DATABASE_URL", testDb);
+    vi.stubEnv("ROSA_TEST_PAYMENTS", "true");
+    vi.stubEnv("ROSA_TEST_AMOUNT_MINOR", "12345");
     vi.stubEnv("ROSA_APP_ORIGIN", base);
     vi.stubEnv("GITHUB_CLIENT_ID", "marketplace-test");
     vi.stubEnv("GITHUB_CLIENT_SECRET", "fake-test-secret");
@@ -208,7 +211,53 @@ describe.skipIf(!testDb)("Marketplace against PostgreSQL", () => {
       expect(add.status).toBe(201);
       const opened: CaseRecord = (await add.json()).case;
       const action = { id: opened.id, revision: opened.revision, action: "submit" };
-      const pending: CaseRecord = (await (await submitCase(request("/api/marketplace/cases", "PATCH", cookie, action))).json()).case;
+      const path = "/api/marketplace/reviews";
+      const payload = { id: opened.id, revision: opened.revision };
+      const create = () => startReview(request(path, "POST", cookie, payload)).then(r => r.json()).then(data => data.review);
+      expect((await submitCase(request("/api/marketplace/cases", "PATCH", cookie, action))).status).toBe(402);
+      expect((await startReview(request(path, "POST", second.cookie, payload))).status).toBe(409);
+      const [attempt, duplicate] = await Promise.all([create(), create()]);
+      expect(attempt).toMatchObject({ amountMinor: 12345, currency: "RUB", paymentStatus: "pending" });
+      expect(duplicate).toEqual(attempt);
+      const finish = (paymentId: string, outcome = "paid") => pay(request(path, "PATCH", cookie, { ...payload, paymentId, outcome }));
+      expect((await finish(randomUUID())).status).toBe(409);
+      expect((await finish(attempt.paymentId, "cancelled")).status).toBe(200);
+      const retry = await create();
+      expect(retry.id).toBe(attempt.id);
+      expect(retry.paymentId).not.toBe(attempt.paymentId);
+      expect((await finish(attempt.paymentId)).status).toBe(409);
+      expect((await finish(retry.paymentId, "failed")).status).toBe(200);
+      const last = await create();
+      vi.stubEnv("NODE_ENV", "production");
+      expect((await finish(last.paymentId)).status).toBe(503);
+      vi.stubEnv("NODE_ENV", "test");
+      const db = database();
+      const changeAmount = (value: number) => db.query("UPDATE marketplace_review_payments SET amount_minor=$2 WHERE external_id=$1", [last.paymentId, value]);
+      await changeAmount(1);
+      expect((await finish(last.paymentId)).status).toBe(409);
+      await changeAmount(last.amountMinor);
+      const paid = await (await finish(last.paymentId)).json();
+      expect(paid.review.paymentStatus).toBe("paid");
+      expect(await (await finish(last.paymentId)).json()).toEqual(paid);
+      expect((await (await getReviews(request(path, "GET", second.cookie))).json()).reviews).toEqual([]);
+      let pending: CaseRecord = paid.case;
+      expect(pending).toMatchObject({ status: "pending", experienceVerified: false, kpiVerified: false });
+      if (cookie === first.cookie) {
+        const rejected = await review(request("/api/marketplace/moderation", "POST", admin.cookie, {
+          kind: "case", id: opened.id, revision: pending.revision, approve: false, note: "Уточните роль",
+          experienceVerified: false, kpiVerified: false,
+        }));
+        const correction = await editCase(request("/api/marketplace/cases", "PUT", cookie, {
+          id: opened.id, revision: (await rejected.json()).case.revision,
+          details: { ...example, contribution: "Я проектировал API и настроил интеграцию." },
+        }));
+        const revision = (await correction.json()).case.revision;
+        const resent = await submitCase(request("/api/marketplace/cases", "PATCH", cookie, { ...action, revision }));
+        pending = (await resent.json()).case;
+        expect((await (await getReviews(request(path, "GET", cookie))).json()).reviews).toMatchObject([
+          { paymentId: last.paymentId, paymentStatus: "paid", reviewRevision: pending.revision },
+        ]);
+      }
       const decision = { kind: "case", approve: true, id: pending.id, revision: pending.revision, experienceVerified: true, kpiVerified: false };
       if (cookie === first.cookie) {
         const check = await inspectEvidence(request("/api/marketplace/moderation/github", "POST", admin.cookie, { caseId: opened.id, linkIndex: 0 }));
@@ -245,7 +294,10 @@ describe.skipIf(!testDb)("Marketplace against PostgreSQL", () => {
     const changed = await editCase(request("/api/marketplace/cases", "PUT", first.cookie, {
       id: established.id, revision: established.revision, details: example,
     }));
-    expect((await changed.json()).case).toMatchObject({ status: "draft", experienceVerified: false, kpiVerified: false });
+    const edited = (await changed.json()).case;
+    expect(edited).toMatchObject({ status: "draft", experienceVerified: false, kpiVerified: false });
+    expect((await submitCase(request("/api/marketplace/cases", "PATCH", first.cookie,
+      { id: edited.id, revision: edited.revision, action: "submit" }))).status).toBe(402);
     expect((await logout(request("/api/auth/session", "DELETE", first.cookie, undefined, "https://elsewhere.test"))).status).toBe(403);
     expect((await logout(request("/api/auth/session", "DELETE", first.cookie))).status).toBe(204);
     expect(await (await session(request("/api/auth/session", "GET", first.cookie))).json()).toEqual({ user: null });

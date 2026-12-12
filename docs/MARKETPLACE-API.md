@@ -1,22 +1,35 @@
 # Серверный контракт маркетплейса «Росы»
 
-API v1 для подключения к маркетплейсу. Маршруты маркетплейса используют GitHub-сессию с cookie `rosa_marketplace_session`. Кабинет компании на `/entrepreneur` использует собственную сессию. Типы ответов и тел запросов лежат в `src/shared/marketplace.ts`, исходные параметры Core в `src/shared/contracts.ts` и `src/shared/matching.ts`.
+API v1 для подключения к маркетплейсу. Маршруты маркетплейса используют сессию исполнителя с cookie `rosa_marketplace_session`. Кабинет компании на `/entrepreneur` использует собственную сессию. Типы ответов и тел запросов лежат в `src/shared/marketplace.ts`, исходные параметры Core в `src/shared/contracts.ts` и `src/shared/matching.ts`.
 
 ## Запуск
 
 1. Создать PostgreSQL-базу для Росы и настроить `DATABASE_URL` в `.env.local`.
 2. Выполнить `npm run db:migrate`. Миграции применяются один раз, в транзакции.
 3. Указать `ROSA_APP_ORIGIN`, соответствующий адресу браузера, например `http://127.0.0.1:3130`. Для сервера с внешним адресом нужен HTTPS.
-4. В GitHub OAuth App указать callback `<ROSA_APP_ORIGIN>/api/auth/github/callback`. Записать `GITHUB_CLIENT_ID` и `GITHUB_CLIENT_SECRET` в серверное окружение. Для локального запуска и production обычно используются разные OAuth App из-за адреса возврата.
-5. Прописать числовые ID аккаунтов GitHub модераторов в `MARKETPLACE_MODERATOR_IDS` через запятую. Учитывается ID, полученный в GitHub при входе.
+4. Опционально для привязки GitHub. В GitHub OAuth App указать callback `<ROSA_APP_ORIGIN>/api/auth/github/callback`. Записать `GITHUB_CLIENT_ID` и `GITHUB_CLIENT_SECRET` в серверное окружение. Для локального запуска и production обычно используются разные OAuth App из-за адреса возврата.
+5. Для модерации по почте укажите проверенные UUID из rosa_users в MARKETPLACE_MODERATOR_UUIDS. Для OAuth можно прописать числовые ID аккаунтов GitHub модераторов в `MARKETPLACE_MODERATOR_IDS` через запятую. Учитывается ID, полученный в GitHub при входе.
 6. Запустить `npm run dev -- --hostname 127.0.0.1 --port 3130`. Проверить вход на `/developer`.
 
 ### Вход и выход
 
+Миграция 002 добавляет учётные данные к постоянному UUID, 003 — заявки и попытки оплаты. POST /api/auth/developer принимает JSON с email, password (8–128 символов) и action register, login либо attach для старой сессии GitHub. Почта используется для входа без отправки писем. githubLogin может быть null. GET /api/auth/github?link=1&returnTo=/developer привязывает GitHub в текущей сессии.
+
+### Проверка опыта
+
+Публикация профиля бесплатна. Проверяйте вручную только разрешённые материалы. Для проверки локально создайте профиль и кейс с HTTPS-ссылкой. В разделе «Подтверждение опыта» создайте заявку и имитируйте оплату. В другой сессии модератора одобрите профиль, запросите исправления кейса, затем подтвердите исправленный вклад и при наличии замеров KPI. В подборе сравните подходящую и постороннюю задачу.
+
+- GET /api/marketplace/reviews возвращает заявки владельца, testMode и тестовую цену в копейках.
+- POST на тот же путь принимает id кейса и revision, возвращает review с paymentId.
+- PATCH дополнительно принимает paymentId и тестовый outcome paid, cancelled или failed. Симулятор отключён в production. При paid кейс переходит в pending. Для повторной попытки после сбоя используйте POST.
+- После rejected сохраните исправления PUT /api/marketplace/cases, затем PATCH с action submit. Оплаченная незавершённая заявка используется повторно. При 409 перечитайте данные. Редактирование после одобрения требует новой заявки.
+
+### Сессия
+
 | Метод | Путь | Результат |
 | --- | --- | --- |
 | GET | `/api/auth/github` | Начать вход навигацией браузера. GitHub возвращает пользователя на callback |
-| GET | `/api/auth/session` | `{ user: { id, githubLogin, moderator } }` или `{ user: null }` |
+| GET | `/api/auth/session` | `{ user: { id, githubLogin, hasPassword, moderator } }` или `{ user: null }` |
 | DELETE | `/api/auth/session` | Отозвать текущую сессию, ответ 204 |
 
 При входе опциональный `returnTo` принимает `/developer` или `/entrepreneur`. Кабинет разработчика использует `/api/auth/github?returnTo=/developer`. После проверки OAuth state отмена или ошибка обмена кода возвращает пользователя на экран входа. Кабинет предпринимателя на `/entrepreneur` использует вход по почте. По умолчанию используется `/api/auth/session`.
