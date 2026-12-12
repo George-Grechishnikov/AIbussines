@@ -35,6 +35,7 @@ describe("GigaChat — диагностика через chat()", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
@@ -64,7 +65,37 @@ describe("GigaChat — диагностика через chat()", () => {
     }
   });
 
+  it.each([new TypeError("fetch failed"), new DOMException("late", "TimeoutError")])(
+    "повторяет OAuth после временного сбоя: %s", async error => {
+      const { chat } = await import("@/server/chat");
+      fetchMock.mockRejectedValueOnce(error).mockResolvedValueOnce(tokenResponse())
+        .mockResolvedValueOnce(completion(validContent));
+      expect((await chat(request)).mode).toBe("llm");
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(fetchMock.mock.calls[0][1]?.signal).not.toBe(fetchMock.mock.calls[1][1]?.signal);
+    },
+  );
+
+  it("ограничивает OAuth двумя попытками и не выводит ключи в журнал", async () => {
+    const { chat } = await import("@/server/chat");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    fetchMock.mockRejectedValue(new TypeError(authKey));
+    expect((await chat(request)).mode).toBe("guided");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledWith("[GigaChat]", expect.objectContaining({ stage: "oauth", reason: "network" }));
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(authKey);
+  });
+
+  it("принимает корректный JSON в блоке Markdown", async () => {
+    const { chat } = await import("@/server/chat");
+    fetchMock.mockResolvedValueOnce(tokenResponse())
+      .mockResolvedValueOnce(completion("```json\n" + validContent + "\n```"));
+    expect(await chat(request)).toMatchObject({ mode: "llm", draft: { budget: 0 } });
+  });
+
   it.each([
+    ["текст до блока", "Ответ: ```json\n" + validContent + "\n```", "stop"],
+    ["недопустимое поле в блоке", '```json\n{"reply":"Да","patch":{"roi":7}}\n```', "stop"],
     ["невалидный JSON", "ответ", "stop"],
     ["посторонний ключ", JSON.stringify({ reply: "Ответ", patch: { roi: 42 } }), "stop"],
     ["обрезанный ответ", validContent, "length"],

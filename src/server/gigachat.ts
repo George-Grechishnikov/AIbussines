@@ -28,7 +28,19 @@ type Config = z.infer<typeof configSchema>;
 type Token = z.infer<typeof tokenSchema>;
 let cached: { key: string; scope: string; token: Token } | undefined;
 
-async function getToken(config: Config, signal: AbortSignal) {
+// В журнал попадают только этап, категория и код HTTP. Тело ответа и
+// исключения могут содержать ключи, сообщения или персональные данные.
+function report(stage: "config" | "oauth" | "completion" | "validation", reason: string, status?: number) {
+  console.warn("[GigaChat]", { stage, reason, status });
+}
+
+function failureReason(error: unknown, signal: AbortSignal) {
+  if (signal.aborted || (error instanceof Error && error.name === "TimeoutError")) return "timeout";
+  if (error instanceof TypeError) return "network";
+  return "invalid_response";
+}
+
+async function requestToken(config: Config, signal: AbortSignal) {
   const { GIGACHAT_AUTH_KEY: key, GIGACHAT_SCOPE: scope } = config;
   if (cached?.key === key && cached.scope === scope && cached.token.expires_at > Date.now() + 60_000) {
     return cached.token;
@@ -48,26 +60,60 @@ async function getToken(config: Config, signal: AbortSignal) {
     body: new URLSearchParams({ scope }).toString(),
   });
   if (!response.ok) {
+    report("oauth", "http", response.status);
     await response.body?.cancel();
     return null;
   }
   const token = tokenSchema.parse(await readJsonBody(response.body));
-  if (token.expires_at <= Date.now()) return null;
+  if (token.expires_at <= Date.now()) {
+    report("oauth", "expired");
+    return null;
+  }
   cached = { key, scope, token };
   return token;
 }
 
+// Повторяем только получение токена. Повтор генерации может дважды
+// израсходовать квоту, если ответ потерялся после обработки сообщения.
+async function getToken(config: Config, signal: AbortSignal, attemptMs: number) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (signal.aborted) return null;
+    const attemptSignal = AbortSignal.any([signal, AbortSignal.timeout(attemptMs)]);
+    try {
+      return await requestToken(config, attemptSignal);
+    } catch (error) {
+      if (signal.aborted) return null;
+      const reason = failureReason(error, attemptSignal);
+      report("oauth", reason);
+      if (reason !== "network" && reason !== "timeout") return null;
+    }
+  }
+  return null;
+}
+
+function parseContent(content: string) {
+  // Принимаем один целый блок Markdown. Любой текст вне блока отклоняется.
+  const text = content.trim();
+  const fenced = /^```(?:json)?[ \t]*\r?\n([\s\S]+?)\r?\n```$/i.exec(text);
+  return llmResponseSchema.parse(JSON.parse(fenced?.[1] ?? text));
+}
+
 export async function gigachatCompletion(request: ChatRequest, clientSignal?: AbortSignal) {
   const config = configSchema.safeParse(process.env);
-  if (!config.success || clientSignal?.aborted) return null;
+  if (clientSignal?.aborted) return null;
+  if (!config.success) {
+    report("config", "missing_or_invalid");
+    return null;
+  }
 
   // Авторизация и генерация делят общий лимит времени одного хода.
   const timeout = AbortSignal.timeout(request.projectDraft ? 25_000 : 12_000);
   const signal = clientSignal ? AbortSignal.any([clientSignal, timeout]) : timeout;
-  try {
-    const token = await getToken(config.data, signal);
-    if (!token || signal.aborted) return null;
+  const token = await getToken(config.data, signal, request.projectDraft ? 5_000 : 3_000);
+  if (!token || signal.aborted) return null;
 
+  let stage: "completion" | "validation" = "completion";
+  try {
     const response = await fetch("https://api.giga.chat/v1/chat/completions", {
       method: "POST",
       cache: "no-store",
@@ -90,13 +136,16 @@ export async function gigachatCompletion(request: ChatRequest, clientSignal?: Ab
       }),
     });
     if (!response.ok) {
+      report("completion", "http", response.status);
       if (response.status === 401 && cached?.token === token) cached = undefined;
       await response.body?.cancel();
       return null;
     }
     const result = completionSchema.parse(await readJsonBody(response.body));
-    return llmResponseSchema.parse(JSON.parse(result.choices[0].message.content));
-  } catch {
+    stage = "validation";
+    return parseContent(result.choices[0].message.content);
+  } catch (error) {
+    if (!clientSignal?.aborted) report(stage, failureReason(error, signal));
     return null;
   }
 }
