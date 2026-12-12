@@ -69,6 +69,8 @@ Backend импортирует функцию напрямую из `@/core`, в
 
 Формат проверен по [документации структурированных ответов](https://aistudio.yandex.ru/ru/docs/ai-studio/operations/generation/completions-structured) и [списку моделей](https://aistudio.yandex.ru/ru/docs/ai-studio/concepts/generation/models). **Живой вызов с реальным ключом не проверен.**
 
+Когда ключи будут настроены в `.env.local`, задайте `LLM_MODE=auto`, перезапустите `npm run dev`, затем в другом терминале выполните `npm run check:llm`. Для другого локального порта: `LLM_CHECK_BASE_URL=http://127.0.0.1:3130 npm run check:llm`. Команда делает один диагностический запрос, проверяет mode=llm, извлечение явных 1000 операций и сохранение неизвестных цифр/readiness как null. Без ключей она завершится с NOT VERIFIED до сетевого запроса; guided не считается успешной проверкой провайдера. Секреты и диалог не печатаются. `npm run check:llm -- --help` показывает инструкцию без запроса. Для CI остаётся обычный smoke без реальных ключей.
+
 ## Проверки
 
 ```bash
