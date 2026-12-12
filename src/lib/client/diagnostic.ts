@@ -71,6 +71,9 @@ const savedReportSchema = reportSchema.extend({
 });
 
 const sessionSchema = z.object({
+  companyId: z.string().optional(),
+  companyName: z.string().optional(),
+  processId: z.string().optional(),
   draft: draftSchema,
   assumptions: assumptionsSchema,
   messages: z.array(messageSchema).max(100),
@@ -78,6 +81,7 @@ const sessionSchema = z.object({
   mode: z.enum(['guided', 'llm', 'offline']).nullable(),
   demo: z.boolean(),
   skipped: z.array(z.string()).optional(),
+  discovery: z.boolean().optional(),
   collectingProject: z.boolean().optional(),
   report: savedReportSchema,
   simulation: savedReportSchema.default(null),
@@ -107,6 +111,11 @@ export function takeDescription() {
   } catch {
     return '';
   }
+}
+
+export function clearSession() {
+  sessionStorage.removeItem(sessionKey);
+  sessionStorage.removeItem(intentKey);
 }
 
 export function restoreSession() {

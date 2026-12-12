@@ -1,0 +1,105 @@
+// NODE_PATH=/path/to/node_modules VOICE_WAV=/path/to/russian.wav node scripts/voice-playwright.mjs
+// Test audio must contain «Обработка входящих заявок». No physical microphone is opened.
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const url = process.env.VOICE_URL || 'http://127.0.0.1:39179/chat';
+assert.ok(['localhost','127.0.0.1'].includes(new URL(url).hostname));
+const wav = (await readFile(process.env.VOICE_WAV)).toString('base64');
+const browser = await chromium.launch({ channel: 'chrome', args: ['--use-fake-device-for-media-stream'] });
+try {
+  const page = await browser.newPage();
+  const errors = [];
+  const local = new URL(url).origin;
+  await page.route('**/*', route => {
+    const target = new URL(route.request().url());
+    return target.origin === local ? route.continue() : route.abort();
+  });
+  let voiceResponse = false;
+  page.on('response', response => {
+    if (response.url() === local + '/api/voice' && response.ok()) voiceResponse = true;
+  });
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(audio => {
+    window.testMode = 'deny';
+    window.speechSynthesis.speak = utterance => { window.answer = utterance.text; };
+    HTMLMediaElement.prototype.play = async function () {
+      const data = await (await fetch(this.src)).arrayBuffer();
+      const ctx = new AudioContext();
+      const decoded = await ctx.decodeAudioData(data);
+      window.answer = decoded.duration > 0;
+      await ctx.close();
+    };
+    navigator.mediaDevices.getUserMedia = async () => {
+      if (window.testMode === 'deny') throw new DOMException('Denied', 'NotAllowedError');
+      const context = new AudioContext();
+      const output = context.createMediaStreamDestination();
+      const source = context.createBufferSource();
+      source.buffer = await context.decodeAudioData(Uint8Array.from(atob(audio), c => c.charCodeAt(0)).buffer);
+      source.connect(output);
+      if (window.testMode !== 'silent') source.start(context.currentTime + 0.4);
+      return output.stream;
+    };
+  }, wav);
+  await page.goto(url);
+  const click = name => page.getByRole('button',{name,exact:true}).click();
+  const wait = text => page.getByText(text).first().waitFor({timeout:35000});
+  const mode = value => page.evaluate(name => {window.testMode = name;},value);
+  await page.waitForLoadState('networkidle');
+  assert.match(await page.getByRole('button',{name:'Начать разговор'}).getAttribute('title'),/Whisper/);
+  const draft = page.locator('textarea');
+  await draft.fill('Стоматология.');
+  await click('Голосовой ввод');
+  await wait(/Доступ к микрофону запрещён/);
+  await mode('audio');
+  await click('Голосовой ввод');
+  await wait('Идёт запись');
+  await click('Отменить');
+  assert.equal(await draft.inputValue(), 'Стоматология.');
+  await click('Голосовой ввод');
+  await wait('Идёт запись');
+  await wait('2 / 40 с');
+  await click('Готово');
+  await wait(/Проверьте текст и цифры/);
+  assert.match(await draft.inputValue(), /^Стоматология\. обработка входящих заявок/i);
+  assert.equal(await page.locator('.thread .user').count(), 0);
+  await click('Голосовой ввод');
+  await wait('Идёт запись');
+  await click('Новый чат');
+  await click('Голосовой ввод');
+  await wait('Идёт запись');
+  await click('Отменить');
+  assert.equal(await draft.inputValue(), '');
+  console.log('Dictation: denied, cancel, manual finish, append, reset OK');
+  await mode('deny');
+  await click('Начать разговор');
+  await wait(/Доступ к микрофону запрещён/);
+  await mode('silent');
+  await click('Повторить');
+  await wait(/Речь не слышна/);
+  console.log('Permission and silence OK');
+  await mode('audio');
+  await page.route('**/api/speech', route => route.fulfill({status:503,json:{error:'UNAVAILABLE'}}),{times:1});
+  await click('Повторить');
+  await wait(/не настроена модель Whisper/);
+  await click('Повторить');
+  await page.waitForFunction(()=>window.answer, null, {timeout:45000});
+  assert.match(await page.locator('.thread .user').first().innerText(),/обработка входящих заявок/i);
+  if (process.env.EXPECT_PIPER) assert.ok(voiceResponse, 'No local Piper response');
+  await click('Перебить');
+  await click('Завершить');
+  await click('Голосовой ввод');
+  await page.waitForFunction(()=>document.querySelector('textarea').value.length > 0);
+  assert.match(await page.locator('textarea').inputValue(),/обработка входящих заявок/i);
+  await click('Новый чат');
+  await page.route('**/api/chat', route => route.abort(), { times: 1 });
+  await click('Начать разговор');
+  await wait(/ИИ не обработал сообщение/);
+  await click('Завершить');
+  await click('Повторить запрос к ИИ');
+  await page.waitForFunction(() => !document.body.innerText.includes('Изучаю задачу'));
+  assert.equal(await page.locator('.thread .user').count(), 1);
+  assert.deepEqual(errors,[]);
+  console.log('Retry, real Whisper, chat, interruption and dictation OK');
+} finally { await browser.close(); }

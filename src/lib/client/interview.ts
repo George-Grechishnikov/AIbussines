@@ -26,11 +26,14 @@ export function nextStep({ draft, skipped = [] }: Pick<WizardSession, 'draft' | 
 }
 
 export function directAnswer(session: WizardSession, text: string) {
+  text = text.trim().replace(/[.!?]+$/, '');
   const step = nextStep(session);
   const draft: Draft = { ...session.draft };
   const skipped = session.skipped ?? [];
   if (step.kind === 'number') {
-    const normalized = text.trim().toLowerCase().replace(/(\d)[\s\u00a0](?=\d{3}(?:\D|$))/g, '$1').replace(',', '.');
+    // Явная самопоправка в пределах ответа на один числовой вопрос.
+    const corrected = text.split(/[, …]+хотя нет[, ]+/i).at(-1)!.trim();
+    const normalized = corrected.replace(/^полторы тысячи(?= |$)/i, '1500').replace(/^тысяча(?= |$)/i, '1000').toLowerCase().replace(/(\d)[\s\u00a0](?=\d{3}(?:\D|$))/g, '$1').replace(',', '.');
     const match = /^(\d+(?:\.\d+)?)\s*(.*)$/.exec(normalized);
     if (!match) return;
     const units = {

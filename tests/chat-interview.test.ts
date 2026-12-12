@@ -1,3 +1,4 @@
+import { questionPlan, followUp } from '@/lib/client/dialogue';
 import { describe, expect, it } from 'vitest';
 import { analyze } from '@/core';
 import { defaultAssumptions, type WizardSession } from '@/lib/client/diagnostic';
@@ -46,5 +47,41 @@ describe('Диагностика в чате', () => {
       profile = next!;
     }
     expect(projectProfileSchema.parse(profile)).toMatchObject({ allowedFormats: ['studio'], target: { percent: 95 } });
+  });
+});
+
+it('учитывает явную голосовую поправку и не угадывает неоднозначный объём', () => {
+  expect(directAnswer(start, 'Тысяча заявок… хотя нет, полторы тысячи.')?.draft.monthlyVolume).toBe(1500);
+  expect(directAnswer(start, '1000 или 1500')).toBeUndefined();
+  expect(directAnswer(start, '1000, хотя нет, 0')?.draft.monthlyVolume).toBe(0);
+});
+
+describe('Контекст разговора', () => {
+  const opening = { ...start, messages: [{ role: 'user' as const, content: 'В клинике теряются заявки' }] };
+  const details = { ...start, messages: [...opening.messages, { role: 'assistant' as const, content: 'Когда?' },
+    { role: 'user' as const, content: 'Когда администратор отвечает на звонок.' }] };
+
+  it('сначала уточняет проблему, если клиент ещё не назвал объём', () => {
+    expect(questionPlan(opening).discovery).toBe(true);
+    expect(questionPlan(details).discovery).toBe(false);
+    expect(questionPlan({ ...opening, draft: { ...start.draft, monthlyVolume: 100 } }).discovery).toBe(false);
+  });
+
+  it('различает общий поток и потерянные обращения', () => {
+    const plan = questionPlan(details);
+    expect(plan.accepts('Сколько заявок поступает за месяц?')).toBe(true);
+    expect(plan.accepts('Сколько заявок вы пропускаете за месяц?')).toBe(false);
+    expect(plan.accepts('Сколько звонков в месяц?')).toBe(false);
+    expect(plan.accepts('Сколько заявок в неделю?')).toBe(false);
+    const time = questionPlan({ ...details, draft: { ...start.draft, monthlyVolume: 500 } });
+    expect(time.accepts('Сколько минут уходит на пропуск заявки?')).toBe(false);
+    expect(time.accepts('Сколько минут занимает обработка одной заявки?')).toBe(true);
+  });
+
+  it('объясняет, зачем спрашивает, и не записывает вопрос в показатели', async () => {
+    const session = { ...details, messages: [...details.messages, { role: 'user' as const, content: 'Зачем вам это?' }] };
+    const plan = await followUp(session, new AbortController().signal);
+    expect(plan.reply).toContain('экономия');
+    expect(session.draft.monthlyVolume).toBeNull();
   });
 });

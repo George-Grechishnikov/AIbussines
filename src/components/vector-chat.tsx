@@ -1,5 +1,8 @@
 'use client';
 
+import { recognizer, useConversation, type Speech } from './use-conversation';
+import { speechError } from '@/lib/client/local-speech';
+import { followUp } from '@/lib/client/dialogue';
 import { ChatVortex } from './chat-vortex';
 import { Brand, BrandMark } from './brand';
 import { useWorkspaceTheme } from './use-workspace-theme';
@@ -25,16 +28,7 @@ const initial: WizardSession = {
   report: null, simulation: null, demo: false, projectEnabled: false, projectDraft: {},
 };
 
-type Speech = {
-  lang: string;
-  start(): void;
-  abort(): void;
-  onresult(event: { results: { transcript: string }[][] }): void;
-  onerror(): void;
-  onend(): void;
-};
-
-export function VectorChat({ provider }: { provider: string }) {
+export function VectorChat({ provider, localSpeech = false, neuralVoice = false }: { provider: string; localSpeech?: boolean; neuralVoice?: boolean }) {
   const { theme, switchTheme } = useWorkspaceTheme();
   const [showMetrics, setShowMetrics] = useState(false);
   const [calculating, setCalculating] = useState(false);
@@ -43,13 +37,16 @@ export function VectorChat({ provider }: { provider: string }) {
   const [text, setText] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const [listening, setListening] = useState(false);
+  const [dictation, setDictation] = useState<'idle' | 'starting' | 'recording' | 'processing'>('idle');
+  const listening = dictation !== 'idle';
+  const [meter, setMeter] = useState({ level: 0, seconds: 0 });
   const [menu, setMenu] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const task = useRef<AbortController | null>(null);
   const speech = useRef<Speech | null>(null);
+  const voice = useConversation(send, setNotice, busy || calculating, localSpeech, neuralVoice);
   const active = session.messages.length > 0;
   const step = nextStep(session);
   const projectQuestion = session.collectingProject ? projectStep(session.projectDraft) : undefined;
@@ -60,9 +57,9 @@ export function VectorChat({ provider }: { provider: string }) {
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const saved = restoreSession();
-      if (saved && !saved.demo && saved.messages.length) {
+      if (saved && !saved.demo && (saved.messages.length || saved.companyId)) {
         setSession(saved);
-        setShowMetrics(!!saved.report);
+        setShowMetrics(!!saved.report || matchMedia("(min-width:981px)").matches);
       }
     });
     return () => cancelAnimationFrame(frame);
@@ -81,8 +78,9 @@ export function VectorChat({ provider }: { provider: string }) {
   }, [active, session.messages, busy, showMetrics, passport]);
 
   function reset() {
+    voice.stop();
     task.current?.abort();
-    speech.current?.abort();
+    cancelDictation();
     persistSession(initial);
     setSession(initial);
     setCalculating(false);
@@ -100,6 +98,8 @@ export function VectorChat({ provider }: { provider: string }) {
     setRetry(null);
     const messages: ChatMessage[] = [...next.messages, { role: 'assistant' as const, content: question }].slice(-100);
     const updated = { ...next, messages };
+    const review = !next.report && nextStep(next).kind === 'review';
+    voice.reply(review ? question + ' ' + reviewText(next.draft) + '. Для расчёта скажите «Подтверждаю расчёт».' : question);
     setSession(updated);
     persistSession(updated);
     setNotice('');
@@ -121,9 +121,16 @@ export function VectorChat({ provider }: { provider: string }) {
     record(next, [intro, step.question].filter(Boolean).join('\n\n'));
   }
 
+  async function interview(next: WizardSession, signal: AbortSignal) {
+    const { reply, discovery } = await followUp(next, signal);
+    if (!signal.aborted) record({ ...next, discovery }, reply);
+  }
+
   async function send(answer = text) {
     const content = answer.trim();
-    if (!content || busy || calculating) return;
+    if (!content || listening || busy || calculating) return;
+    if (ready && /^подтверждаю расч[её]т[.!]?$/i.test(content)) return calculate();
+    if (!active && matchMedia('(min-width:981px)').matches) setShowMetrics(true);
     const messages: ChatMessage[] = [...session.messages, { role: 'user' as const, content }].slice(-99);
     const pending = { ...session, messages };
     setRetry(null);
@@ -141,9 +148,20 @@ export function VectorChat({ provider }: { provider: string }) {
       }
     }
     const direct = directAnswer(session, content);
-    if (direct && !projectQuestion) {
+    const explanation = /зачем|почему|для чего|как (узнать|посчитать|оценить)/i.test(content);
+    const localQuestion = !session.report && step.kind === 'number' && session.mode === 'llm'
+      && provider.startsWith('Ollama') && (explanation || content === 'Перейдём к цифрам');
+    if (!projectQuestion && (direct || localQuestion)) {
       setText('');
-      advance({ ...pending, ...direct });
+      const next = { ...pending, ...direct, discovery: false };
+      if (session.mode === 'llm' && provider.startsWith('Ollama')) {
+        const controller = new AbortController();
+        task.current = controller;
+        setBusy(true);
+        setSession(pending);
+        try { await interview(next, controller.signal); }
+        finally { if (!controller.signal.aborted) setBusy(false); }
+      } else advance(next);
       return;
     }
     await askModel(session, content);
@@ -181,11 +199,10 @@ export function VectorChat({ provider }: { provider: string }) {
           remaining?.question ?? 'Требования собраны. Откройте паспорт проекта.');
       } else {
         const current = nextStep(next);
-        const updated = { ...next, collectingProject: false };
+        const updated = { ...next, collectingProject: false, discovery: false };
         if (next.report) record(updated, next.report.result.reasons.join('\n'));
         else if (provider.startsWith('Ollama') && current.kind !== 'review') {
-          const message = response.reply.trim();
-          advance(updated, message.includes('?') ? '' : message);
+          await interview(updated, controller.signal);
         } else if (current.kind === 'number' && response.missing[0] === current.fact.key && response.reply.includes('?')) {
           record(updated, response.reply);
         } else if (current.kind === 'process') record(updated, response.reply);
@@ -200,7 +217,7 @@ export function VectorChat({ provider }: { provider: string }) {
 
   function fallback(previous: WizardSession, pending: WizardSession, content: string, mode: 'guided' | 'offline') {
     const draft = guidedDraft(pending.draft, pending.draft, content);
-    const next = { ...pending, mode, draft };
+    const next = { ...pending, mode, draft, discovery: false };
     if (projectQuestion) record(next, projectQuestion.question);
     else if (pending.report) record(next, pending.report.result.reasons.join('\n'));
     else advance(next);
@@ -227,7 +244,7 @@ export function VectorChat({ provider }: { provider: string }) {
         ? 'Чистый эффект за первый год — ' + rubles.format(selected.base.netYear) + '.' : '';
       record({ ...session, report, simulation: null, messages: [...session.messages, { role: 'user', content: 'Подтверждаю расчёт' }] },
         [recommendationTitles[result.recommendation], value, result.reasons[0]].filter(Boolean).join('\n'));
-      setShowMetrics(true);
+      if (!voice.active || matchMedia('(min-width:981px)').matches) setShowMetrics(true);
     } catch (error) {
       if (!controller.signal.aborted) setNotice(errorMessage(error));
     } finally {
@@ -235,7 +252,16 @@ export function VectorChat({ provider }: { provider: string }) {
     }
   }
 
+  function matchProject() {
+    if (session.report?.project) return void openPassport();
+    const next = projectStep(session.projectDraft);
+    if (next) record({ ...session, collectingProject: true }, next.question);
+    else void openPassport();
+    if (matchMedia('(max-width:980px)').matches) setShowMetrics(false);
+  }
+
   async function openPassport() {
+    voice.stop();
     if (!session.report) return;
     const controller = new AbortController();
     task.current = controller;
@@ -251,27 +277,72 @@ export function VectorChat({ provider }: { provider: string }) {
     }
   }
 
+  function cancelDictation() {
+    const current = speech.current;
+    speech.current = null;
+    current?.abort();
+    setDictation('idle');
+  }
+
   function dictate() {
-    if (listening) return speech.current?.abort();
-    const browser = window as Window & { webkitSpeechRecognition?: new () => Speech; SpeechRecognition?: new () => Speech };
-    const Recognition = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
+    if (listening) {
+      if (dictation === 'recording') {
+        setDictation('processing');
+        speech.current?.stop();
+      }
+      return;
+    }
+    const Recognition = recognizer(localSpeech);
     if (!Recognition) return setNotice('Голосовой ввод недоступен в этом браузере.');
     const recognition = new Recognition();
+    const current = () => speech.current === recognition;
     speech.current = recognition;
     recognition.lang = 'ru-RU';
-    recognition.onresult = event => setText(value => (value + ' ' + event.results[0][0].transcript).trim().slice(0, 4000));
-    recognition.onend = () => setListening(false);
-    recognition.onerror = () => setNotice('Голосовой ввод прерван. Проверьте доступ к микрофону.');
-    setListening(true);
+    recognition.pauseSeconds = 3;
+    recognition.onstart = () => { if (current()) setDictation('recording'); };
+    recognition.onlevel = (level, seconds) => {
+      if (!current()) return;
+      setDictation('recording');
+      setMeter({ level, seconds });
+    };
+    recognition.onprocessing = () => { if (current()) setDictation('processing'); };
+    recognition.onresult = event => {
+      if (!current()) return;
+      const phrase = event.results[0][0].transcript.trim();
+      const combined = [text.trimEnd(), phrase].filter(Boolean).join(' ');
+      if (!phrase) return setNotice(speechError('NO_SPEECH'));
+      if (combined.length > 4000) return setNotice('Текст слишком длинный. Сократите сообщение и повторите диктовку.');
+      setText(combined);
+      setNotice('Проверьте текст и цифры перед отправкой.');
+      field.current?.focus();
+    };
+    recognition.onend = () => {
+      if (!current()) return;
+      speech.current = null;
+      setDictation('idle');
+    };
+    recognition.onerror = event => {
+      if (!current()) return;
+      setNotice(speechError(event.error));
+      cancelDictation();
+    };
+    setDictation('starting');
+    setMeter({ level: 0, seconds: 0 });
+    setMenu(false);
     setNotice('');
-    recognition.start();
+    try { recognition.start(); }
+    catch {
+      cancelDictation();
+      setNotice('Микрофон не запустился. Проверьте доступ и повторите попытку.');
+    }
   }
 
   return <main id="main" data-theme={theme} className={active ? 'vector chatting' : 'vector'}>
     <header>
       <Brand />
       <nav>
-        <Link href="/diagnostic?demo=1">Демо-отчёт <ArrowUpRight size={16} /></Link>
+        <Link href="/auth">Кабинет</Link>
+        <Link className="demo-link" href="/diagnostic?demo=1">Демо-отчёт <ArrowUpRight size={16} /></Link>
         <button className="theme-toggle" aria-label={theme === 'light' ? 'Тёмная тема' : 'Светлая тема'} onClick={switchTheme}>
           {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
         </button>
@@ -279,11 +350,13 @@ export function VectorChat({ provider }: { provider: string }) {
       </nav>
     </header>
     {passport ? <section className="chat-passport">
+      <a className="button button-primary print-hidden" href="/auth?save=1">Сохранить в компании</a>
       <ProjectPassport data={passport} error={null} pending={false} retry={openPassport} back={() => setPassport(null)}/>
     </section> : <div className={active ? 'chat-body active' : 'chat-body'} data-panel={showMetrics}>
-    <section className="conversation">
+    <section className="conversation" data-phase={voice.phase}>
       {!active ? <div className="welcome">
         <ChatVortex />
+        {session.companyName && <Link href="/auth" className="company-chip">{session.companyName}</Link>}
         <h1>Что хотите улучшить?</h1>
         <p>Опишите свой бизнес, и я помогу оценить пользу автоматизации</p>
       </div> : <div className="thread" aria-live="polite">
@@ -295,8 +368,9 @@ export function VectorChat({ provider }: { provider: string }) {
           <strong>Исходные данные</strong>{reviewText(session.draft)}
           <small>Прогнозные ставки взяты из демо-кейса. Проверьте их в показателях.</small>
         </div>}
-        {active && !busy && !calculating && <div className="answers">
-          {question.choices.map(choice => <button key={choice} onClick={() => {
+        {active && !busy && !calculating && !listening && <div className="answers">
+          {session.discovery && <button onClick={() => void send('Перейдём к цифрам')}>Перейти к цифрам</button>}
+          {!session.discovery && question.choices.map(choice => <button key={choice} onClick={() => {
             if (projectQuestion?.key === 'target') {
               setText(choice + ' ');
               field.current?.focus();
@@ -308,12 +382,10 @@ export function VectorChat({ provider }: { provider: string }) {
           }}>Уточнить готовность</button>}
           {ready && <button className="primary-answer" onClick={calculate}>Подтвердить и рассчитать</button>}
           {session.report && !projectQuestion && <>
-            {!showMetrics && <button onClick={() => setShowMetrics(true)}>Сравнить варианты</button>}
+            <a href="/auth?save=1" className="button button-primary">Сохранить в компании</a>
+            {!showMetrics && <button onClick={() => { voice.stop(); setShowMetrics(true); }}>Сравнить варианты</button>}
             <button onClick={() => record(session, session.report!.result.reasons.join('\n'))}>Почему так?</button>
-            {!session.report.project && <button onClick={() => {
-              const next = projectStep(session.projectDraft);
-              if (next) record({ ...session, collectingProject: true }, next.question);
-            }}>Подобрать исполнителя</button>}
+            <button onClick={matchProject}>Подобрать исполнителя</button>
             <button onClick={openPassport}>Открыть паспорт</button>
           </>}
           {projectQuestion && <button onClick={() => record({ ...session, collectingProject: false }, 'Вернёмся к расчёту.')}>К расчёту</button>}
@@ -321,14 +393,34 @@ export function VectorChat({ provider }: { provider: string }) {
         </div>}
         <div ref={end} />
       </div>}
-      {active && !busy && <div className="continue">
+      {active && !busy && !listening && <div className="continue">
         <span>{calculating ? 'Готовлю результат…' : session.report ? 'Расчёт готов' : 'Диагностика'}</span>
-        <button onClick={() => setShowMetrics(!showMetrics)}>{showMetrics ? 'Скрыть показатели' : 'Показатели'} <ArrowUpRight size={16} /></button>
+        <button onClick={() => { if (matchMedia("(max-width:980px)").matches) voice.stop(); setShowMetrics(!showMetrics); }}>{showMetrics ? 'Скрыть показатели' : 'Показатели'} <ArrowUpRight size={16} /></button>
+      </div>}
+      {voice.active && <div className="voice-bar">
+        {active && <ChatVortex />}
+        <span role="status">{voice.phase === 'error' ? 'Пауза' : voice.phase === 'processing' ? 'Распознаю…' : busy || calculating ? 'Думаю…' : voice.phase === 'speaking' ? 'Отвечаю' : voice.phase === 'hearing' ? 'Слышу вас' : 'Слушаю'}</span>
+        {voice.phase === 'error' && <button onClick={voice.start}>Повторить</button>}
+        <label title="В наушниках можно перебивать голосом без эха">
+          <input type="checkbox" checked={voice.handsFree} onChange={event => voice.setHandsFree(event.target.checked)} /> В наушниках
+        </label>
+        {voice.phase === 'speaking' && <button onClick={voice.interrupt}>Перебить</button>}
+        <button onClick={voice.stop}>Завершить</button>
       </div>}
       <div className="composer">
-        <textarea ref={field} aria-label="Сообщение" placeholder={active ? 'Ваш ответ…' : 'Расскажите, на что уходит много времени…'}
+        {listening && <div className="dictation">
+          <span role="status">{dictation === 'starting' ? 'Подключаю микрофон…' :
+            dictation === 'processing' ? 'Распознаю речь…' : 'Идёт запись'}</span>
+          {dictation === 'recording' && localSpeech && <>
+            <meter min={0} max={1} value={meter.level} aria-label="Громкость микрофона"/>
+            <span>{meter.seconds} / 40 с</span>
+          </>}
+          {dictation === 'recording' && <button onClick={dictate}>Готово</button>}
+          <button onClick={cancelDictation}>Отменить</button>
+        </div>}
+        <textarea readOnly={listening} ref={field} aria-label="Сообщение" placeholder={active ? 'Ваш ответ…' : 'Расскажите, на что уходит много времени…'}
           rows={3} maxLength={4000} value={text} disabled={busy || calculating}
-          onChange={event => setText(event.target.value)}
+          onChange={event => { voice.stop(); setText(event.target.value); }}
           onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
@@ -336,7 +428,7 @@ export function VectorChat({ provider }: { provider: string }) {
             }
           }} />
         <div className="tools">
-          <button className="examples" disabled={busy || calculating} aria-expanded={menu} onClick={() => setMenu(!menu)}>
+          <button className="examples" disabled={busy || calculating || listening} aria-expanded={menu} onClick={() => setMenu(!menu)}>
             <Sparkles size={16} /> Примеры <ChevronDown size={14} />
           </button>
           {menu && <div className="suggestions">
@@ -354,10 +446,15 @@ export function VectorChat({ provider }: { provider: string }) {
             if (combined.length > 4000) return setNotice('Вместе с файлом сообщение превышает 4 000 символов.');
             setText(combined); setNotice('Текст файла добавлен. Проверьте его перед отправкой.');
           }} />
-          <button aria-label="Добавить текст из файла" title="TXT, MD, CSV" disabled={busy || calculating} onClick={() => file.current?.click()}><Paperclip size={20} /></button>
-          <button aria-label="Голосовой ввод" aria-pressed={listening} disabled={busy || calculating} onClick={dictate}><Mic size={20} /></button>
-          <button className="send" disabled={calculating} aria-label={busy ? 'Остановить' : 'Отправить'} onClick={() => {
+          <button aria-label="Добавить текст из файла" title="TXT, MD, CSV" disabled={busy || calculating || listening} onClick={() => file.current?.click()}><Paperclip size={20} /></button>
+          <button aria-label={listening ? 'Завершить диктовку' : 'Голосовой ввод'} aria-pressed={listening}
+            disabled={voice.active || busy || calculating || (listening && dictation !== 'recording')} onClick={dictate}>
+            {listening ? <Square size={16}/> : <Mic size={20}/>}</button>
+          {!voice.active && <button aria-label="Начать разговор" title={localSpeech ? 'Начать разговор · Whisper на этом Mac' : 'Начать разговор · распознавание средствами браузера'}
+            disabled={busy || calculating || listening} onClick={voice.start}><AudioLines size={21}/></button>}
+          <button className="send" disabled={calculating || listening} aria-label={busy ? 'Остановить' : 'Отправить'} onClick={() => {
             if (busy) {
+              voice.stop();
               task.current?.abort();
               setBusy(false);
               setText(session.messages.at(-1)?.content ?? '');
@@ -369,11 +466,11 @@ export function VectorChat({ provider }: { provider: string }) {
         </div>
       </div>
       {notice && <p role="status" className="chat-notice">{notice}</p>}
-      {!active && <div className="quick">{examples.map(({ icon: Icon, name, text: prompt }) =>
+      {!active && !listening && <div className="quick">{examples.map(({ icon: Icon, name, text: prompt }) =>
         <button key={name} onClick={() => { setText(prompt); field.current?.focus(); }}><Icon size={16} />{name}</button>)}</div>}
     </section>
     {active && showMetrics && <ChatMetrics session={session} edit={edit} close={() => setShowMetrics(false)}
-      pending={busy || calculating} calculate={ready ? calculate : undefined}/>}
+      matchProject={matchProject} pending={busy || calculating || listening} calculate={ready ? calculate : undefined}/>}
     </div>}
     <footer><Box size={15} /> AI Vector Core <span>·</span> {session.mode && session.mode !== 'llm' ? 'Пошаговый режим без ИИ' : provider}</footer>
   </main>;

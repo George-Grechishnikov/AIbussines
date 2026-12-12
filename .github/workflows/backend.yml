@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: backend-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   verify:
@@ -28,6 +28,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - run: bash -n deploy/release.sh
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
@@ -52,3 +53,22 @@ jobs:
             exit 1
           fi
           npm run smoke
+
+  deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.ROSA_DEPLOY_ENABLED == 'true'
+    runs-on: [self-hosted, rosa-production]
+    environment: production
+    timeout-minutes: 20
+    concurrency:
+      group: rosa-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Deploy verified commit on the production laptop
+        run: bash deploy/release.sh
