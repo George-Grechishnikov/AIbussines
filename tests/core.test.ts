@@ -27,6 +27,24 @@ describe("Контрольный пример", () => {
     expect(result.reasons.length).toBeGreaterThan(0);
   });
 
+  it.each([
+    [0, "baseline"],
+    [325, "baseline"],
+    [326, "automation"],
+    [1_499, "automation"],
+    [1_500, "automation"],
+    [1_501, "ai"],
+  ])("при %i заявках на границе рекомендует %s", (monthlyVolume, recommendation) => {
+    const result = analyze({ ...DEMO_INPUT, monthlyVolume });
+    expect(result.recommendation).toBe(recommendation);
+  });
+
+  it("показывает разницу эффектов и срок окупаемости выбранного варианта", () => {
+    const reasons = analyze(DEMO_INPUT).reasons.join(" ").replace(/\s/g, " ");
+    expect(reasons).toContain("на 48 000 ₽ больше");
+    expect(reasons).toContain("окупаемости в месяцах составляет 1,88");
+  });
+
   it("считает эффект, ROI и окупаемость для 1 000 заявок", () => {
     const result = analyze(DEMO_INPUT);
     const automation = findVariant(result, "automation").base;
@@ -171,6 +189,7 @@ describe("Экономика и выбор стратегии", () => {
     expect(tooLow.recommendation).toBe("baseline");
     expect(tooLow.reasons.join(" ")).toContain("затраты превышают бюджет");
     expect(enoughForAutomation.recommendation).toBe("automation");
+    expect(enoughForAutomation.reasons.join(" ").replace(/\s/g, " ")).toContain("на 60 000 ₽");
   });
 
   it("исключает вариант с недостаточным качеством", () => {
@@ -193,7 +212,7 @@ describe("Экономика и выбор стратегии", () => {
     expect(result.recommendation).toBe("automation");
     expect(findVariant(result, "automation").base.netYear).toBeGreaterThan(0);
     expect(findVariant(result, "automation").conservative.netYear).toBeLessThan(0);
-    expect(result.reasons.join(" ")).toContain("риск нулевого или отрицательного эффекта");
+    expect(result.reasons.join(" ")).toContain("рискует не окупиться за первый год");
   });
 
   it("оставляет текущий процесс, если одной подготовки недостаточно", () => {
@@ -212,8 +231,15 @@ describe("Экономика и выбор стратегии", () => {
 
 describe("Валидация и воспроизводимость", () => {
   const invalidInputs: [string, Partial<AnalysisInput>][] = [
+    ["process", { process: " " }],
+    ["process", { process: "а".repeat(301) }],
     ["monthlyVolume", { monthlyVolume: NaN }],
+    ["monthlyVolume", { monthlyVolume: 1.5 }],
+    ["monthlyVolume", { monthlyVolume: 10_000_001 }],
     ["minutesPerItem", { minutesPerItem: Infinity }],
+    ["minutesPerItem", { minutesPerItem: 1441 }],
+    ["budget", { budget: 1_000_000_001 }],
+    ["ai.setupCost", { ai: { ...DEMO_INPUT.ai, setupCost: 1_000_000_001 } }],
     ["hourlyCost", { hourlyCost: -1 }],
     ["budget", { budget: -1 }],
     ["realizationFactor", { realizationFactor: 1.01 }],
@@ -232,18 +258,14 @@ describe("Валидация и воспроизводимость", () => {
     expect(() => analyze(incompleteInput)).toThrow("hourlyCost");
   });
 
-  it("считает отсутствующий ответ о готовности неизвестным", () => {
+  it("требует передать отсутствующий ответ о готовности явно как null", () => {
     const { dataAccessAllowed, ...partialReadiness } = DEMO_INPUT.readiness;
     expect(dataAccessAllowed).toBe(true);
     const readiness = partialReadiness as AnalysisInput["readiness"];
-    const result = analyze({ ...DEMO_INPUT, readiness });
-
-    expect(result.recommendation).toBe("prepare");
-    expect(result.readinessMissing).toEqual(["dataAccessAllowed"]);
+    expect(() => analyze({ ...DEMO_INPUT, readiness })).toThrow("readiness.dataAccessAllowed");
   });
 
   it("возвращает ошибку при числовом переполнении расчёта", () => {
-    expect(() => analyze({ ...DEMO_INPUT, monthlyVolume: Number.MAX_VALUE })).toThrow("числовой диапазон");
     expect(() => analyze({
       ...DEMO_INPUT,
       ai: { ...DEMO_INPUT.ai, setupCost: Number.MIN_VALUE, monthlyCost: 0 },

@@ -9,6 +9,12 @@ const strategyLabels: Record<InvestmentStrategy, string> = {
   ai: "Внедрение ИИ",
 };
 
+const amountFormat = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
+
+function rubles(amount: number) {
+  return `${amountFormat.format(amount)} ₽`;
+}
+
 function assessInvestment(
   strategy: InvestmentStrategy,
   input: AnalysisInput,
@@ -17,30 +23,37 @@ function assessInvestment(
 ) {
   const assumption = input[strategy];
   const scenarios = modelScenarios(currentMonthlyLabor, input.realizationFactor, assumption);
-  const investmentBlockers: string[] = [];
+  const meetsQuality = assumption.qualityMeetsTarget;
+  const withinBudget = assumption.setupCost <= input.budget;
+  const profitable = scenarios.base.netYear > 0;
+  const ready = readinessBlockers.length === 0;
+  const financiallyViable = withinBudget && profitable;
+  const eligible = ready && meetsQuality && financiallyViable;
+  const reasons = [...readinessBlockers];
 
-  if (!assumption.qualityMeetsTarget) {
-    investmentBlockers.push("Прогнозное качество ниже целевого.");
+  if (!meetsQuality) {
+    reasons.push("Прогнозное качество ниже целевого.");
   }
-  if (assumption.setupCost > input.budget) {
-    investmentBlockers.push("Стартовые затраты превышают бюджет внедрения.");
+  if (!withinBudget) {
+    reasons.push(`Стартовые затраты превышают бюджет внедрения на ${rubles(assumption.setupCost - input.budget)}.`);
   }
-  if (scenarios.base.netYear <= 0) {
-    investmentBlockers.push("В базовом сценарии чистый эффект за первые 12 месяцев нулевой или отрицательный.");
+  if (!profitable) {
+    reasons.push("В базовом сценарии чистый эффект за первые 12 месяцев нулевой или отрицательный.");
   }
 
-  const reasons = [...readinessBlockers, ...investmentBlockers];
-  const eligible = reasons.length === 0;
   if (eligible) {
-    reasons.push("Подтверждены условия готовности. Вариант соответствует цели по качеству, укладывается в бюджет и даёт положительный прогноз на первый год.");
+    reasons.push(`Прогнозный чистый эффект первого года составляет ${rubles(scenarios.base.netYear)}.`);
+    if (scenarios.base.paybackMonths !== null) {
+      reasons.push(`Прогнозный срок окупаемости в месяцах составляет ${amountFormat.format(scenarios.base.paybackMonths)}.`);
+    }
   }
   if (scenarios.conservative.netYear <= 0) {
-    reasons.push("В консервативном сценарии есть риск нулевого или отрицательного эффекта за первый год.");
+    reasons.push(`В консервативном сценарии эффект первого года составляет ${rubles(scenarios.conservative.netYear)}. Вариант рискует не окупиться за первый год.`);
   }
 
   const variant = { strategy, ...scenarios, eligible, reasons };
   // Подготовка имеет смысл, если после устранения блокеров вариант можно рекомендовать.
-  const needsPreparation = readinessBlockers.length > 0 && investmentBlockers.length === 0;
+  const needsPreparation = !ready && meetsQuality && financiallyViable;
   return { variant, needsPreparation };
 }
 
@@ -67,13 +80,17 @@ export function chooseStrategy(
     const selected = eligible.reduce((best, candidate) =>
       candidate.base.netYear > best.base.netYear ? candidate : best,
     );
-    let comparison = "Это единственный вариант внедрения, который проходит все критерии.";
-    if (eligible.length === 2) {
-      comparison = automation.variant.base.netYear === ai.variant.base.netYear
+    const alternative = selected.strategy === "automation" ? ai.variant : automation.variant;
+    const reasons = [...selected.reasons];
+    if (!alternative.eligible) {
+      reasons.push(...alternative.reasons.map(reason => `${strategyLabels[alternative.strategy]} — ${reason}`));
+    } else {
+      const difference = selected.base.netYear - alternative.base.netYear;
+      reasons.unshift(difference === 0
         ? "Базовый эффект первого года одинаковый. Обычная автоматизация проще."
-        : "У этого варианта выше прогнозный чистый эффект первого года.";
+        : `Выбранный вариант даёт на ${rubles(difference)} больше чистого эффекта за первый год.`);
     }
-    return { variants, recommendation: selected.strategy, reasons: [comparison, ...selected.reasons] };
+    return { variants, recommendation: selected.strategy, reasons };
   }
 
   const needsPreparation = automation.needsPreparation || ai.needsPreparation;

@@ -19,7 +19,7 @@ export function assessReadiness(readiness: Readiness) {
 
   for (const key of Object.keys(criteria) as (keyof Readiness)[]) {
     const { weight, label, requiredForAutomation } = criteria[key];
-    const answer = readiness?.[key] ?? null;
+    const answer = readiness?.[key];
 
     if (answer === true) {
       score += weight;

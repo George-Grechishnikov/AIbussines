@@ -1,10 +1,11 @@
 import type { AnalysisInput, AnalysisResult } from "../shared/contracts";
 import { chooseStrategy } from "./decision";
-import { calculateCurrentMonthlyLabor, validateEconomicInput } from "./economics";
+import { calculateCurrentMonthlyLabor } from "./economics";
 import { assessReadiness } from "./readiness";
+import { validateAnalysisInput } from "./validation";
 
 export function analyze(input: AnalysisInput): AnalysisResult {
-  validateEconomicInput(input);
+  validateAnalysisInput(input);
   const currentMonthlyLabor = calculateCurrentMonthlyLabor(input);
   const readiness = assessReadiness(input.readiness);
   const decision = chooseStrategy(input, currentMonthlyLabor, readiness);

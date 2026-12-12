@@ -3,42 +3,6 @@ import type { AnalysisInput, Assumption, Scenario } from "../shared/contracts";
 const MINUTES_PER_HOUR = 60;
 const MONTHS_PER_YEAR = 12;
 
-function requireNonnegativeNumber(value: number, field: string) {
-  if (!Number.isFinite(value) || value < 0) {
-    throw new Error(`${field} должно быть конечным числом от 0.`);
-  }
-}
-
-function requireFraction(value: number, field: string) {
-  requireNonnegativeNumber(value, field);
-  if (value > 1) {
-    throw new Error(`${field} должно быть в диапазоне от 0 до 1.`);
-  }
-}
-
-function validateAssumption(assumption: Assumption, strategy: "automation" | "ai") {
-  if (!assumption) {
-    throw new Error(`Нужны допущения для ${strategy}.`);
-  }
-
-  requireNonnegativeNumber(assumption.setupCost, `${strategy}.setupCost`);
-  requireNonnegativeNumber(assumption.monthlyCost, `${strategy}.monthlyCost`);
-  requireFraction(assumption.timeReduction, `${strategy}.timeReduction`);
-  if (typeof assumption.qualityMeetsTarget !== "boolean") {
-    throw new Error(`${strategy}.qualityMeetsTarget должно быть true или false.`);
-  }
-}
-
-export function validateEconomicInput(input: AnalysisInput) {
-  requireNonnegativeNumber(input.monthlyVolume, "monthlyVolume");
-  requireNonnegativeNumber(input.minutesPerItem, "minutesPerItem");
-  requireNonnegativeNumber(input.hourlyCost, "hourlyCost");
-  requireNonnegativeNumber(input.budget, "budget");
-  requireFraction(input.realizationFactor, "realizationFactor");
-  validateAssumption(input.automation, "automation");
-  validateAssumption(input.ai, "ai");
-}
-
 export function calculateCurrentMonthlyLabor(input: AnalysisInput): number {
   const labor = input.monthlyVolume * input.minutesPerItem / MINUTES_PER_HOUR * input.hourlyCost;
   if (!Number.isFinite(labor)) {
