@@ -1,3 +1,4 @@
+import { validEffects } from "../shared/effects";
 import type { AnalysisInput, Assumption } from "../shared/contracts";
 
 // Допустимые диапазоны совпадают с analysisInputSchema на границе API.
@@ -27,6 +28,9 @@ export function validateAnalysisInput(input: AnalysisInput) {
     throw new Error("process должно содержать от 1 до 300 символов.");
   }
 
+  if (input.effects !== undefined && (!Array.isArray(input.effects) || !validEffects(input.effects))) {
+    throw new Error("Проверьте значения и пересечения отраслевых эффектов.");
+  }
   requireNumberInRange(input.monthlyVolume, "monthlyVolume", 10_000_000);
   if (!Number.isInteger(input.monthlyVolume)) {
     throw new Error("monthlyVolume должно быть целым числом.");

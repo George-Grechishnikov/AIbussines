@@ -1,5 +1,6 @@
 import type { AnalysisInput, AnalysisResult, Variant } from "../shared/contracts";
 import type { assessReadiness } from "./readiness";
+import { effectLabels } from "../shared/effects";
 import { modelBaseline, modelScenarios } from "./scenarios";
 
 type InvestmentStrategy = "automation" | "ai";
@@ -15,6 +16,25 @@ function rubles(amount: number) {
   return `${amountFormat.format(amount)} ₽`;
 }
 
+// Ищем первый целый объём с положительным результатом в диапазоне API.
+function minimumVolume(input: AnalysisInput, strategy: InvestmentStrategy, extraPerItem: number) {
+  const plan = input[strategy];
+  function profitable(volume: number) {
+    const labor = volume * input.minutesPerItem / 60 * input.hourlyCost;
+    const gross = labor * plan.timeReduction * input.realizationFactor + volume * extraPerItem;
+    return (gross - plan.monthlyCost) * 12 > plan.setupCost;
+  }
+  let low = 1;
+  let high = 10_000_000;
+  if (!profitable(high)) return null;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (profitable(middle)) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}
+
 function assessInvestment(
   strategy: InvestmentStrategy,
   input: AnalysisInput,
@@ -22,7 +42,16 @@ function assessInvestment(
   readinessBlockers: string[],
 ) {
   const assumption = input[strategy];
-  const scenarios = modelScenarios(currentMonthlyLabor, input.realizationFactor, assumption);
+  const contributions = (input.effects ?? []).map(effect => {
+    const change = effect.kind === "conversion"
+      ? effect[strategy] - effect.baseline
+      : effect.baseline - effect[strategy];
+    return { label: effectLabels[effect.kind], perItem: change * effect.unitValue };
+  });
+  const extraPerItem = contributions.reduce((sum, item) => sum + item.perItem, 0);
+  const scenarios = modelScenarios(
+    currentMonthlyLabor, input.realizationFactor, assumption, extraPerItem * input.monthlyVolume,
+  );
   const meetsQuality = assumption.qualityMeetsTarget;
   const withinBudget = assumption.setupCost <= input.budget;
   const profitable = scenarios.base.netYear > 0;
@@ -51,7 +80,11 @@ function assessInvestment(
     reasons.push(`В консервативном сценарии эффект первого года составляет ${rubles(scenarios.conservative.netYear)}. Вариант рискует не окупиться за первый год.`);
   }
 
-  const variant = { strategy, ...scenarios, eligible, reasons };
+  for (const item of contributions) {
+    reasons.push(`${item.label} — ${rubles(item.perItem * input.monthlyVolume)} в месяц.`);
+  }
+  const firstProfitableVolume = minimumVolume(input, strategy, extraPerItem);
+  const variant = { strategy, ...scenarios, eligible, reasons, firstProfitableVolume };
   // Подготовка имеет смысл, если после устранения блокеров вариант можно рекомендовать.
   const needsPreparation = !ready && meetsQuality && financiallyViable;
   return { variant, needsPreparation };

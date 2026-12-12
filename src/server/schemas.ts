@@ -1,6 +1,7 @@
+import { effectLabels, validEffects } from "@/shared/effects";
 import { z } from "zod";
 import type { AnalysisInput, AnalysisResult, ChatRequest, Draft, PassportRequest } from "@/shared/contracts";
-import { projectFields, projectDraftSchema, projectProfileSchema } from "@/shared/project-schema";
+import { projectDraftSchema, projectFields, projectProfileSchema } from "@/shared/project-schema";
 export { projectDraftSchema, projectProfileSchema } from "@/shared/project-schema";
 import type { ProjectProfile } from "@/shared/matching";
 
@@ -32,7 +33,12 @@ export type DraftPatch = z.infer<typeof patchSchema>;
 const assumptionSchema = z.strictObject({
   setupCost: money, monthlyCost: money, timeReduction: fraction, qualityMeetsTarget: z.boolean(),
 });
+
 export const analysisInputSchema = z.strictObject({
+  effects: z.array(z.strictObject({
+    kind: z.enum(Object.keys(effectLabels) as (keyof typeof effectLabels)[]), baseline: nonnegative, automation: nonnegative,
+    ai: nonnegative, unitValue: money,
+  })).max(7).refine(validEffects).optional(),
   process: processName, monthlyVolume: volume, minutesPerItem: minutes, hourlyCost: money,
   budget: money, readiness: readinessSchema, realizationFactor: fraction,
   automation: assumptionSchema, ai: assumptionSchema,
@@ -66,7 +72,7 @@ export const passportRequestSchema = z.strictObject({
 }) satisfies z.ZodType<PassportRequest>;
 
 const scenarioSchema = z.strictObject({
-  reduction: fraction, grossMonthly: nonnegative,
+  reduction: fraction, grossMonthly: z.number().finite(),
   netMonthly: z.number().finite(), netYear: z.number().finite(),
   roi: z.number().finite().nullable(), paybackMonths: nonnegative.nullable(),
 });
@@ -76,6 +82,7 @@ export const analysisResultSchema = z.strictObject({
   readinessScore: nonnegative.max(100), readinessKnownWeight: nonnegative.max(100),
   readinessMissing: z.array(z.string()), blockers: z.array(z.string()),
   variants: z.array(z.strictObject({
+    firstProfitableVolume: z.int().positive().nullable().optional(),
     strategy: strategySchema, conservative: scenarioSchema, base: scenarioSchema,
     optimistic: scenarioSchema, eligible: z.boolean(), reasons: z.array(z.string()),
   })).length(3).refine(items => new Set(items.map(item => item.strategy)).size === 3),

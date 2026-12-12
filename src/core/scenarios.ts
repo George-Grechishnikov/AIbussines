@@ -7,16 +7,17 @@ export function modelScenarios(
   currentMonthlyLabor: number,
   realizationFactor: number,
   assumption: Assumption,
+  extraMonthly = 0,
 ) {
   const { timeReduction } = assumption;
 
   return {
     conservative: calculateEconomics(
-      currentMonthlyLabor, realizationFactor, assumption, Math.max(0, timeReduction - REDUCTION_STEP),
+      currentMonthlyLabor, realizationFactor, assumption, Math.max(0, timeReduction - REDUCTION_STEP), extraMonthly,
     ),
-    base: calculateEconomics(currentMonthlyLabor, realizationFactor, assumption, timeReduction),
+    base: calculateEconomics(currentMonthlyLabor, realizationFactor, assumption, timeReduction, extraMonthly),
     optimistic: calculateEconomics(
-      currentMonthlyLabor, realizationFactor, assumption, Math.min(1, timeReduction + REDUCTION_STEP),
+      currentMonthlyLabor, realizationFactor, assumption, Math.min(1, timeReduction + REDUCTION_STEP), extraMonthly,
     ),
   };
 }

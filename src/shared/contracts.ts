@@ -13,12 +13,13 @@ export type Draft = {
 };
 export type Assumption = { setupCost: number; monthlyCost: number; timeReduction: number; qualityMeetsTarget: boolean };
 export type AnalysisInput = {
+  effects?: import("./effects").Effect[];
   process: string; monthlyVolume: number; minutesPerItem: number; hourlyCost: number;
   budget: number; readiness: Readiness; realizationFactor: number;
   automation: Assumption; ai: Assumption;
 };
 export type Scenario = { reduction: number; grossMonthly: number; netMonthly: number; netYear: number; roi: number | null; paybackMonths: number | null };
-export type Variant = { strategy: Strategy; conservative: Scenario; base: Scenario; optimistic: Scenario; eligible: boolean; reasons: string[] };
+export type Variant = { firstProfitableVolume?: number | null; strategy: Strategy; conservative: Scenario; base: Scenario; optimistic: Scenario; eligible: boolean; reasons: string[] };
 export type AnalysisResult = {
   rulesVersion: string; currentMonthlyLabor: number; readinessScore: number;
   readinessKnownWeight: number; readinessMissing: string[]; blockers: string[];

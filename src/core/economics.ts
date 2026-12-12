@@ -16,8 +16,9 @@ export function calculateEconomics(
   realizationFactor: number,
   assumption: Assumption,
   reduction: number,
+  extraMonthly = 0,
 ): Scenario {
-  const grossMonthly = currentMonthlyLabor * reduction * realizationFactor;
+  const grossMonthly = currentMonthlyLabor * reduction * realizationFactor + extraMonthly;
   const netMonthly = grossMonthly - assumption.monthlyCost;
   const netYear = netMonthly * MONTHS_PER_YEAR - assumption.setupCost;
 
