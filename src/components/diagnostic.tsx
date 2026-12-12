@@ -116,7 +116,8 @@ export function Diagnostic() {
       const url = new URL(window.location.href);
       const demo = url.searchParams.has('demo');
       const starting = url.searchParams.has('start');
-      const beginning = url.searchParams.has('begin');
+      const review = url.searchParams.has('review');
+      const beginning = review || url.searchParams.has('begin');
       const description = starting ? takeDescription() : '';
       const requestedVolume = Number(url.searchParams.get('volume'));
       const volume = demoVolumes.find(value => value === requestedVolume) ?? DEMO_INPUT.monthlyVolume;
@@ -127,7 +128,7 @@ export function Diagnostic() {
 
       if (demo || starting || beginning) window.history.replaceState(null, '', '/diagnostic');
       setSession(initial);
-      setPane(initial.demo ? 'facts' : starting || initial.mode === 'llm' ? 'chat' : 'quick');
+      setPane(review || initial.demo ? 'facts' : starting || initial.mode === 'llm' ? 'chat' : 'quick');
       if (beginning || starting) setStage('process');
       else if (initial.report) setStage('report');
       try { if (localStorage.getItem('rassa:workspace-theme') === 'dark') setTheme('dark'); } catch { /* Optional preference. */ }
