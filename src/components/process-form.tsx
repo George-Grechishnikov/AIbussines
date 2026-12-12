@@ -194,33 +194,7 @@ export function ProcessForm({ draft, assumptions, missing, updateDraft, updateAs
             </label>
           ))}
         </fieldset>
-        <details className="assumptions" onInvalid={event => { event.currentTarget.open = true; }}>
-          <summary><SlidersHorizontal size={17} aria-hidden="true" /> Прогнозные допущения</summary>
-          <div className="assumptions-body">
-            <p className="muted">Начальные значения взяты из демо-кейса. Замените их на оценки для вашего процесса.</p>
-            <label className="field">Реализация экономии, %
-              <input type="number" min={0} max={100} step="any" value={+(assumptions.realizationFactor * 100).toFixed(8)}
-                onChange={event => updateAssumptions({ ...assumptions, realizationFactor: Number(event.currentTarget.value) / 100 })} />
-            </label>
-            {(['automation', 'ai'] as const).map(strategy => {
-              const value = assumptions[strategy];
-              return <fieldset key={strategy} className="strategy-assumptions">
-                <legend>{strategyTitles[strategy]}</legend>
-                <div className="field-grid">
-                  <label className="field">Внедрение, ₽<input type="number" min={0} max={moneyLimit} step="any" value={value.setupCost}
-                    onChange={event => updateAssumptions({ ...assumptions, [strategy]: { ...value, setupCost: Number(event.currentTarget.value) } })} /></label>
-                  <label className="field">Расходы в месяц, ₽<input type="number" min={0} max={moneyLimit} step="any" value={value.monthlyCost}
-                    onChange={event => updateAssumptions({ ...assumptions, [strategy]: { ...value, monthlyCost: Number(event.currentTarget.value) } })} /></label>
-                  <label className="field">Сокращение времени, %<input type="number" min={0} max={100} step="any" value={+(value.timeReduction * 100).toFixed(8)}
-                    onChange={event => updateAssumptions({ ...assumptions, [strategy]: { ...value, timeReduction: Number(event.currentTarget.value) / 100 } })} /></label>
-                  <label className="choice-field"><input type="checkbox" checked={value.qualityMeetsTarget}
-                    onChange={event => updateAssumptions({ ...assumptions, [strategy]: { ...value, qualityMeetsTarget: event.currentTarget.checked } })} />
-                    Соответствует требованиям качества</label>
-                </div>
-              </fieldset>;
-            })}
-          </div>
-        </details>
+        <ForecastFields assumptions={assumptions} updateAssumptions={updateAssumptions} />
         <ProjectRequirements enabled={projectEnabled} value={projectDraft} enable={enableProject} change={updateProject} />
         {error && <InlineNotice error>{error}</InlineNotice>}
         <button type="submit" className="button button-primary button-interactive process-submit" disabled={pending}>
@@ -229,5 +203,40 @@ export function ProcessForm({ draft, assumptions, missing, updateDraft, updateAs
         </button>
       </div>
     </form>
+  );
+}
+
+export function ForecastFields({ assumptions, updateAssumptions }: {
+  assumptions: Assumptions;
+  updateAssumptions: (value: Assumptions) => void;
+}) {
+  return (
+    <details className="assumptions" onInvalid={event => { event.currentTarget.open = true; }}>
+      <summary><SlidersHorizontal size={17} aria-hidden="true" /> Прогнозные допущения</summary>
+      <div className="assumptions-body">
+        <p className="muted">Начальные значения взяты из демо-кейса. Замените их на оценки для вашего процесса.</p>
+        <label className="field">Реализация экономии, %
+          <input type="number" min={0} max={100} step="any" value={+(assumptions.realizationFactor * 100).toFixed(8)}
+            onChange={event => updateAssumptions({ ...assumptions, realizationFactor: Number(event.currentTarget.value) / 100 })} />
+        </label>
+        {(['automation', 'ai'] as const).map(strategy => {
+          const value = assumptions[strategy];
+          return <fieldset key={strategy} className="strategy-assumptions">
+            <legend>{strategyTitles[strategy]}</legend>
+            <div className="field-grid">
+              <label className="field">Внедрение, ₽<input type="number" min={0} max={moneyLimit} step="any" value={value.setupCost}
+                onChange={event => updateAssumptions({ ...assumptions, [strategy]: { ...value, setupCost: Number(event.currentTarget.value) } })} /></label>
+              <label className="field">Расходы в месяц, ₽<input type="number" min={0} max={moneyLimit} step="any" value={value.monthlyCost}
+                onChange={event => updateAssumptions({ ...assumptions, [strategy]: { ...value, monthlyCost: Number(event.currentTarget.value) } })} /></label>
+              <label className="field">Сокращение времени, %<input type="number" min={0} max={100} step="any" value={+(value.timeReduction * 100).toFixed(8)}
+                onChange={event => updateAssumptions({ ...assumptions, [strategy]: { ...value, timeReduction: Number(event.currentTarget.value) / 100 } })} /></label>
+              <label className="choice-field"><input type="checkbox" checked={value.qualityMeetsTarget}
+                onChange={event => updateAssumptions({ ...assumptions, [strategy]: { ...value, qualityMeetsTarget: event.currentTarget.checked } })} />
+                Соответствует требованиям качества</label>
+            </div>
+          </fieldset>;
+        })}
+      </div>
+    </details>
   );
 }

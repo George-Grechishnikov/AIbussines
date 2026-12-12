@@ -116,3 +116,63 @@
     .thread {max-height:calc(100svh - 350px);}
   }
 }
+
+.vector {
+  .chat-body { flex: 1; display: flex; align-items: center; gap: 4vw; min-width: 0; }
+  .chat-body.active { width: min(100%, 1380px); margin: 0 auto; align-items: stretch; }
+  .active .conversation { flex: 1; min-width: 0; max-width: 800px; margin: auto auto 0; }
+  .active textarea { height: 54px; }
+  .thread { max-height: calc(100dvh - 405px); }
+  .thread .answers { flex-wrap: wrap; gap: 8px; padding-left: 32px; }
+  .answers button, .scenario-switch button {
+    border: 1px solid var(--color-line); padding: 8px 14px; border-radius: 20px;
+    color: var(--color-brand); font-size: 14px; background: var(--paper);
+  }
+  .answers button:hover, .scenario-switch [aria-pressed=true] { background:var(--accent); color:var(--accent-text); }
+  .answers .primary-answer { background:var(--color-brand); color:var(--brand-on); }
+  .thread .review-facts { margin-left:32px; padding:16px; background:var(--paper); border:1px solid var(--color-line);
+    border-radius:18px; display:grid; line-height:1.55; font-size:14px; }
+  .metrics {
+    align-self: center; width: min(40vw, 475px); background: var(--paper);
+    border: 1px solid var(--color-line); border-radius: 26px; padding: 24px;
+    overflow: auto; max-height: calc(100dvh - 158px); scrollbar-width: thin;
+    box-shadow:0 12px 45px var(--halo); font-variant-numeric:tabular-nums;
+  }
+  .metric-title, .metric-row, .metric-fields label, .metric-fields span, .metric-totals, .scenario-switch {
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+  }
+  .metric-title h2 { font-size:25px; letter-spacing:-.04em; font-weight:650; }
+  .metric-title button { border-radius:50%; padding:8px; background:var(--surface); }
+  .metrics p, .metric-totals, .review-facts small { color:var(--color-muted); font-size:14px; overflow-wrap:anywhere; }
+  .metric-fields { margin:18px 0; display:grid; gap:10px; font-size:14px; }
+  .metric-fields input { padding:8px; border:1px solid var(--color-line); text-align:right; width:105px; border-radius:9px; }
+  .metric-fields small { width:68px; color:var(--color-muted); }
+  .metric-totals { margin:18px 0; padding:15px; border-radius:16px; background:var(--accent); }
+  .metric-totals strong { display:block; font-size:21px; color:var(--accent-text); }
+  .metrics h3 { font-weight:650; }
+  .metrics .report-chart {height:175px;}
+  .scenario-switch { gap:3px; margin-top:12px; flex-wrap:wrap; }
+  .scenario-switch button { font-size:13px; padding:6px 9px; }
+  .metric-row { border-top:1px solid var(--color-line); padding:9px 0; font-size:14px; }
+  .metrics .button { margin-top:14px; }
+  .chat-passport {margin:30px auto; width:min(1100px,100%);}
+  @media(max-width:980px) {
+    .active[data-panel=true] .conversation {display:none;}
+    .metrics { width:min(100%,600px); max-height:none; margin:22px auto; padding:18px; }
+    .thread {max-height:calc(100dvh - 360px);}
+    .metric-fields small {width:50px;overflow-wrap:anywhere;}
+    .metric-fields input {width:92px;}
+    .thread .answers {padding:0;}
+  }
+}
+.vector .inputs-title { margin-top: 24px; }
+.vector .metrics { overflow-wrap: anywhere; }
+.vector .metrics .report-chart { height: 154px; }
+.vector .metrics .metric-totals { margin: 12px 0; }
+.vector .thread .assistant span { min-width: 0; }
+.vector .active .composer { padding: 14px; border-radius: 22px; }
+.vector .active .tools { margin-top: 4px; }
+.vector .metrics .button-primary:hover { background:var(--brand-hover); color:var(--brand-on); }
+@media print {
+  .vector > header, .vector > footer, .vector .print-hidden { display:none; }
+}

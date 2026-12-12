@@ -4,12 +4,16 @@ import { ChatVortex } from './chat-vortex';
 import { Brand, BrandMark } from './brand';
 import { useWorkspaceTheme } from './use-workspace-theme';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { ChatMetrics } from './chat-metrics';
+import { ProjectPassport } from './project-passport';
+import { directAnswer, nextStep, reviewText } from '@/lib/client/interview';
+import { projectStep } from '@/lib/client/project-interview';
+import { inputSchema, projectProfileSchema } from '@/lib/client/schemas';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ArrowUpRight, AudioLines, Box, ChevronDown, FileText, Moon, Sun, Mic, Paperclip, Plus, ScanLine, Sparkles, Square, X } from 'lucide-react';
-import { apiClient } from '@/shared/api-client';
-import { EMPTY_DRAFT, type ChatMessage } from '@/shared/contracts';
-import { defaultAssumptions, persistSession, type WizardSession } from '@/lib/client/diagnostic';
+import { errorMessage, requestAnalysis, requestChat, requestPassport } from '@/lib/client/api';
+import { EMPTY_DRAFT, type ChatMessage, type PassportResponse } from '@/shared/contracts';
+import { defaultAssumptions, guidedDraft, recommendationTitles, rubles, persistSession, restoreSession, type WizardSession } from '@/lib/client/diagnostic';
 
 const examples = [
   { icon: AudioLines, name: 'Обработка заявок', text: 'У нас сеть стоматологий. Администраторы пропускают входящие заявки. Как сократить потери?' },
@@ -32,7 +36,9 @@ type Speech = {
 
 export function VectorChat() {
   const { theme, switchTheme } = useWorkspaceTheme();
-  const router = useRouter();
+  const [showMetrics, setShowMetrics] = useState(false);
+  const [calculating, setCalculating] = useState(false);
+  const [passport, setPassport] = useState<PassportResponse | null>(null);
   const [session, setSession] = useState(initial);
   const [text, setText] = useState('');
   const [notice, setNotice] = useState('');
@@ -45,19 +51,44 @@ export function VectorChat() {
   const task = useRef<AbortController | null>(null);
   const speech = useRef<Speech | null>(null);
   const active = session.messages.length > 0;
+  const step = nextStep(session);
+  const projectQuestion = session.collectingProject ? projectStep(session.projectDraft) : undefined;
+  const question = projectQuestion ?? step;
+  const ready = step.kind === 'review' && !session.report;
+  const [retry, setRetry] = useState<{ previous: WizardSession; content: string } | null>(null);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const saved = restoreSession();
+      if (saved && !saved.demo && saved.messages.length) {
+        setSession(saved);
+        setShowMetrics(!!saved.report);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   useEffect(() => () => {
     task.current?.abort();
     speech.current?.abort();
   }, []);
   useEffect(() => {
-    if (active) end.current?.scrollIntoView({ block: 'nearest' });
-  }, [active, session.messages, busy]);
+    if (active && !showMetrics) end.current?.scrollIntoView({ block: 'nearest' });
+    else if (active && end.current?.parentElement) {
+      const thread = end.current.parentElement;
+      thread.scrollTop = thread.scrollHeight;
+    }
+  }, [active, session.messages, busy, showMetrics, passport]);
 
   function reset() {
     task.current?.abort();
     speech.current?.abort();
+    persistSession(initial);
     setSession(initial);
+    setCalculating(false);
+    setShowMetrics(false);
+    setPassport(null);
+    setRetry(null);
     setBusy(false);
     setMenu(false);
     setText('');
@@ -65,34 +96,155 @@ export function VectorChat() {
     field.current?.focus();
   }
 
-  async function send() {
-    const content = text.trim();
-    if (!content || busy) return;
-    const controller = new AbortController();
-    task.current = controller;
+  function record(next: WizardSession, question: string) {
+    setRetry(null);
+    const messages: ChatMessage[] = [...next.messages, { role: 'assistant' as const, content: question }].slice(-100);
+    const updated = { ...next, messages };
+    setSession(updated);
+    persistSession(updated);
+    setNotice('');
+  }
+
+  function edit(changes: Partial<WizardSession>) {
+    setRetry(null);
+    const next = { ...session, ...changes, report: null, simulation: null, collectingProject: false };
+    if (nextStep(next).question !== step.question || session.report) advance(next);
+    else {
+      setSession(next);
+      persistSession(next);
+    }
+    setPassport(null);
+  }
+
+  function advance(next: WizardSession, intro = '') {
+    const step = nextStep(next);
+    record(next, [intro, step.question].filter(Boolean).join('\n\n'));
+  }
+
+  async function send(answer = text) {
+    const content = answer.trim();
+    if (!content || busy || calculating) return;
     const messages: ChatMessage[] = [...session.messages, { role: 'user' as const, content }].slice(-99);
-    setSession({ ...session, messages });
-    setBusy(true);
-    setText('');
+    const pending = { ...session, messages };
+    setRetry(null);
     setNotice('');
     setMenu(false);
+    if (projectQuestion) {
+      const profile = projectQuestion.answer(content);
+      if (profile) {
+        const next = projectStep(profile);
+        setText('');
+        record({ ...pending, projectDraft: profile, collectingProject: !!next, projectEnabled: !next,
+          report: session.report && !next ? { ...session.report, project: projectProfileSchema.parse(profile) } : session.report },
+          next?.question ?? 'Требования собраны. Откройте паспорт для сравнения исполнителей из демо-каталога.');
+        return;
+      }
+    }
+    const direct = directAnswer(session, content);
+    if (direct && !projectQuestion) {
+      setText('');
+      advance({ ...pending, ...direct });
+      return;
+    }
+    await askModel(session, content);
+  }
+
+  async function askModel(previous: WizardSession, content: string) {
+    const messages: ChatMessage[] = [...previous.messages, { role: 'user' as const, content }].slice(-99);
+    const pending = { ...previous, messages };
+    setRetry(null);
+    setNotice('');
+    const controller = new AbortController();
+    task.current = controller;
+    setSession(pending);
+    setBusy(true);
+    setText('');
     try {
-      const response = await apiClient.chat({
-        messages: messages.slice(-12), draft: session.draft, projectDraft: session.projectDraft,
-      }, { signal: controller.signal });
+      const response = await requestChat({
+        messages: messages.slice(-12), draft: previous.draft, projectDraft: previous.projectDraft,
+      }, controller.signal);
       if (controller.signal.aborted) return;
-      setSession({
-        ...session, draft: response.draft, mode: response.mode, missing: response.missing,
-        projectDraft: response.projectDraft ?? session.projectDraft, projectEnabled: Boolean(response.project),
-        messages: [...messages, { role: 'assistant', content: response.reply }],
-      });
+      if (response.mode === 'guided') {
+        fallback(previous, pending, content, 'guided');
+        return;
+      }
+      const changed = JSON.stringify(response.draft) !== JSON.stringify(previous.draft);
+      const projectDraft = response.projectDraft ?? previous.projectDraft;
+      const next = {
+        ...pending, draft: response.draft, mode: response.mode, missing: response.missing, projectDraft,
+        projectEnabled: Boolean(response.project), report: changed ? null : previous.report,
+      };
+      if (projectQuestion && !changed) {
+        const remaining = projectStep(projectDraft);
+        record({ ...next, collectingProject: !!remaining,
+          report: next.report ? { ...next.report, project: response.project } : null },
+          remaining?.question ?? 'Требования собраны. Откройте паспорт проекта.');
+      } else {
+        const current = nextStep(next);
+        const updated = { ...next, collectingProject: false };
+        if (next.report) record(updated, next.report.result.reasons.join('\n'));
+        else if (current.kind === 'number' && response.missing[0] === current.fact.key && response.reply.includes('?')) {
+          record(updated, response.reply);
+        } else if (current.kind === 'process') record(updated, response.reply);
+        else advance(updated);
+      }
     } catch {
-      if (controller.signal.aborted) return;
-      setText(content);
-      setSession(session);
-      setNotice('Не удалось получить ответ. Повторите отправку.');
+      if (!controller.signal.aborted) fallback(previous, pending, content, 'offline');
     } finally {
       if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  function fallback(previous: WizardSession, pending: WizardSession, content: string, mode: 'guided' | 'offline') {
+    const draft = guidedDraft(pending.draft, pending.draft, content);
+    const next = { ...pending, mode, draft };
+    if (projectQuestion) record(next, projectQuestion.question);
+    else if (pending.report) record(next, pending.report.result.reasons.join('\n'));
+    else advance(next);
+    setRetry({ previous, content });
+    setNotice('ИИ не обработал сообщение. Продолжайте по шагам или повторите запрос.');
+  }
+
+  async function calculate() {
+    setRetry(null);
+    const parsed = inputSchema.safeParse({ ...session.draft, ...session.assumptions });
+    if (!parsed.success || busy || calculating || step.kind !== 'review') return;
+    const controller = new AbortController();
+    task.current = controller;
+    setCalculating(true);
+    setNotice('');
+    try {
+      const input = parsed.data;
+      const { result } = await requestAnalysis({ input }, controller.signal);
+      if (controller.signal.aborted) return;
+      const profile = projectProfileSchema.safeParse(session.projectDraft);
+      const report = { input, result, project: profile.success ? profile.data : undefined };
+      const selected = result.variants.find(v => v.strategy === result.recommendation);
+      const value = selected && selected.strategy !== 'baseline'
+        ? 'Чистый эффект за первый год — ' + rubles.format(selected.base.netYear) + '.' : '';
+      record({ ...session, report, simulation: null, messages: [...session.messages, { role: 'user', content: 'Подтверждаю расчёт' }] },
+        [recommendationTitles[result.recommendation], value, result.reasons[0]].filter(Boolean).join('\n'));
+      setShowMetrics(true);
+    } catch (error) {
+      if (!controller.signal.aborted) setNotice(errorMessage(error));
+    } finally {
+      if (!controller.signal.aborted) setCalculating(false);
+    }
+  }
+
+  async function openPassport() {
+    if (!session.report) return;
+    const controller = new AbortController();
+    task.current = controller;
+    setCalculating(true);
+    try {
+      const { input, project } = session.report;
+      const data = await requestPassport({ input, project }, controller.signal);
+      if (!controller.signal.aborted) setPassport(data);
+    } catch (error) {
+      if (!controller.signal.aborted) setNotice(errorMessage(error));
+    } finally {
+      if (!controller.signal.aborted) setCalculating(false);
     }
   }
 
@@ -123,6 +275,9 @@ export function VectorChat() {
         <button className="new-chat" onClick={reset} aria-label="Новый чат"><Plus size={17} /><span>Новый чат</span></button>
       </nav>
     </header>
+    {passport ? <section className="chat-passport">
+      <ProjectPassport data={passport} error={null} pending={false} retry={openPassport} back={() => setPassport(null)}/>
+    </section> : <div className={active ? 'chat-body active' : 'chat-body'} data-panel={showMetrics}>
     <section className="conversation">
       {!active ? <div className="welcome">
         <ChatVortex />
@@ -133,15 +288,43 @@ export function VectorChat() {
           {message.role === 'assistant' && <BrandMark />}<span>{message.content}</span>
         </div>)}
         {busy && <div className="assistant"><BrandMark />Изучаю задачу…</div>}
+        {ready && !busy && <div className="review-facts">
+          <strong>Исходные данные</strong>{reviewText(session.draft)}
+          <small>Прогнозные ставки взяты из демо-кейса. Проверьте их в показателях.</small>
+        </div>}
+        {active && !busy && !calculating && <div className="answers">
+          {question.choices.map(choice => <button key={choice} onClick={() => {
+            if (projectQuestion?.key === 'target') {
+              setText(choice + ' ');
+              field.current?.focus();
+            } else void send(choice);
+          }}>{choice}</button>)}
+          {ready && <button onClick={() => {
+            const draft = { ...session.draft, readiness: EMPTY_DRAFT.readiness };
+            advance({ ...session, draft, skipped: [] });
+          }}>Уточнить готовность</button>}
+          {ready && <button className="primary-answer" onClick={calculate}>Подтвердить и рассчитать</button>}
+          {session.report && !projectQuestion && <>
+            {!showMetrics && <button onClick={() => setShowMetrics(true)}>Сравнить варианты</button>}
+            <button onClick={() => record(session, session.report!.result.reasons.join('\n'))}>Почему так?</button>
+            {!session.report.project && <button onClick={() => {
+              const next = projectStep(session.projectDraft);
+              if (next) record({ ...session, collectingProject: true }, next.question);
+            }}>Подобрать исполнителя</button>}
+            <button onClick={openPassport}>Открыть паспорт</button>
+          </>}
+          {projectQuestion && <button onClick={() => record({ ...session, collectingProject: false }, 'Вернёмся к расчёту.')}>К расчёту</button>}
+          {retry && <button onClick={() => askModel(retry.previous, retry.content)}>Повторить с GigaChat</button>}
+        </div>}
         <div ref={end} />
       </div>}
       {active && !busy && <div className="continue">
-        <span>{session.mode === 'guided' ? 'Режим анкеты' : 'Карточка процесса'}</span>
-        <button onClick={() => { persistSession(session); router.push('/diagnostic?review=1'); }}>Проверить данные <ArrowUpRight size={16} /></button>
+        <span>{calculating ? 'Готовлю результат…' : session.report ? 'Расчёт готов' : 'Диагностика'}</span>
+        <button onClick={() => setShowMetrics(!showMetrics)}>{showMetrics ? 'Скрыть показатели' : 'Показатели'} <ArrowUpRight size={16} /></button>
       </div>}
       <div className="composer">
         <textarea ref={field} aria-label="Сообщение" placeholder={active ? 'Ваш ответ…' : 'Расскажите, на что уходит много времени…'}
-          rows={3} maxLength={4000} value={text} disabled={busy}
+          rows={3} maxLength={4000} value={text} disabled={busy || calculating}
           onChange={event => setText(event.target.value)}
           onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -150,7 +333,7 @@ export function VectorChat() {
             }
           }} />
         <div className="tools">
-          <button className="examples" disabled={busy} aria-expanded={menu} onClick={() => setMenu(!menu)}>
+          <button className="examples" disabled={busy || calculating} aria-expanded={menu} onClick={() => setMenu(!menu)}>
             <Sparkles size={16} /> Примеры <ChevronDown size={14} />
           </button>
           {menu && <div className="suggestions">
@@ -168,9 +351,9 @@ export function VectorChat() {
             if (combined.length > 4000) return setNotice('Вместе с файлом сообщение превышает 4 000 символов.');
             setText(combined); setNotice('Текст файла добавлен. Проверьте его перед отправкой.');
           }} />
-          <button aria-label="Добавить текст из файла" title="TXT, MD, CSV" disabled={busy} onClick={() => file.current?.click()}><Paperclip size={20} /></button>
-          <button aria-label="Голосовой ввод" aria-pressed={listening} disabled={busy} onClick={dictate}><Mic size={20} /></button>
-          <button className="send" aria-label={busy ? 'Остановить' : 'Отправить'} onClick={() => {
+          <button aria-label="Добавить текст из файла" title="TXT, MD, CSV" disabled={busy || calculating} onClick={() => file.current?.click()}><Paperclip size={20} /></button>
+          <button aria-label="Голосовой ввод" aria-pressed={listening} disabled={busy || calculating} onClick={dictate}><Mic size={20} /></button>
+          <button className="send" disabled={calculating} aria-label={busy ? 'Остановить' : 'Отправить'} onClick={() => {
             if (busy) {
               task.current?.abort();
               setBusy(false);
@@ -186,6 +369,9 @@ export function VectorChat() {
       {!active && <div className="quick">{examples.map(({ icon: Icon, name, text: prompt }) =>
         <button key={name} onClick={() => { setText(prompt); field.current?.focus(); }}><Icon size={16} />{name}</button>)}</div>}
     </section>
-    <footer><Box size={15} /> AI Vector Core <span>·</span> {session.mode === 'guided' ? 'Анкета' : 'GigaChat'}</footer>
+    {active && showMetrics && <ChatMetrics session={session} edit={edit} close={() => setShowMetrics(false)}
+      pending={busy || calculating} calculate={ready ? calculate : undefined}/>}
+    </div>}
+    <footer><Box size={15} /> AI Vector Core <span>·</span> {session.mode === 'llm' ? 'GigaChat' : session.mode ? 'Пошаговый режим без ИИ' : 'Диагностика'}</footer>
   </main>;
 }

@@ -77,6 +77,8 @@ const sessionSchema = z.object({
   missing: z.array(z.string()).default([]),
   mode: z.enum(['guided', 'llm', 'offline']).nullable(),
   demo: z.boolean(),
+  skipped: z.array(z.string()).optional(),
+  collectingProject: z.boolean().optional(),
   report: savedReportSchema,
   simulation: savedReportSchema.default(null),
   projectEnabled: z.boolean().default(false), projectDraft: projectDraftSchema.default({}),

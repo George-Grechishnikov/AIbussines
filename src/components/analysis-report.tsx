@@ -19,7 +19,7 @@ const colors = { baseline: 'var(--plot-base)', automation: 'var(--plot-auto)', a
 const strategyOrder: Strategy[] = ['baseline', 'automation', 'ai'];
 const compact = new Intl.NumberFormat('ru-RU', { notation: 'compact' });
 
-function MoneyChart({ data }: { data: { strategy: Strategy; name: string; year: number }[] }) {
+export function MoneyChart({ data }: { data: { strategy: Strategy; name: string; year: number }[] }) {
   return (
     <div className="report-chart" role="img" aria-label={data.map(item => `${strategyTitles[item.strategy]} ${rubles.format(item.year)}`).join(', ')}>
       <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 320, height: 224 }}>
