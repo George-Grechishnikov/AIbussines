@@ -1,0 +1,68 @@
+@base = http://localhost:3000
+
+### Start a diagnostic. Unknown facts remain null.
+POST {{base}}/api/chat
+Content-Type: application/json
+
+{
+  "messages": [{ "role": "user", "content": "Нужно улучшить обработку входящих заявок" }],
+  "draft": {
+    "process": null, "monthlyVolume": null, "minutesPerItem": null,
+    "hourlyCost": null, "budget": null,
+    "readiness": {
+      "baselineMeasured": null, "dataAvailable": null, "integrationPossible": null,
+      "processOwner": null, "dataAccessAllowed": null
+    }
+  }
+}
+
+### Guided mode accepts facts through the manually edited card, not free-text inference.
+POST {{base}}/api/chat
+Content-Type: application/json
+
+{
+  "messages": [],
+  "draft": {
+    "process": "Обработка входящих заявок", "monthlyVolume": 1000, "minutesPerItem": 10,
+    "hourlyCost": 600, "budget": 150000,
+    "readiness": {
+      "baselineMeasured": true, "dataAvailable": true, "integrationPossible": true,
+      "processOwner": true, "dataAccessAllowed": true
+    }
+  }
+}
+
+### Demo assumptions only. User must confirm facts before invoking analysis.
+### Until the real Core is integrated this correctly returns 503 CORE_UNAVAILABLE.
+POST {{base}}/api/analyze
+Content-Type: application/json
+
+{
+  "input": {
+    "process": "Обработка входящих заявок", "monthlyVolume": 1000, "minutesPerItem": 10,
+    "hourlyCost": 600, "budget": 150000, "realizationFactor": 0.8,
+    "readiness": {
+      "baselineMeasured": true, "dataAvailable": true, "integrationPossible": true,
+      "processOwner": true, "dataAccessAllowed": true
+    },
+    "automation": { "setupCost": 60000, "monthlyCost": 8000, "timeReduction": 0.5, "qualityMeetsTarget": true },
+    "ai": { "setupCost": 120000, "monthlyCost": 15000, "timeReduction": 0.6, "qualityMeetsTarget": true }
+  }
+}
+
+### Passport always recalculates from input. It never accepts a client result.
+POST {{base}}/api/passport
+Content-Type: application/json
+
+{
+  "input": {
+    "process": "Обработка входящих заявок", "monthlyVolume": 1000, "minutesPerItem": 10,
+    "hourlyCost": 600, "budget": 150000, "realizationFactor": 0.8,
+    "readiness": {
+      "baselineMeasured": true, "dataAvailable": true, "integrationPossible": true,
+      "processOwner": true, "dataAccessAllowed": true
+    },
+    "automation": { "setupCost": 60000, "monthlyCost": 8000, "timeReduction": 0.5, "qualityMeetsTarget": true },
+    "ai": { "setupCost": 120000, "monthlyCost": 15000, "timeReduction": 0.6, "qualityMeetsTarget": true }
+  }
+}

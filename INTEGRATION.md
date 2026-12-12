@@ -2,7 +2,7 @@
 
 Обновлено: 12 декабря 2026. Это рабочий документ команды: дополняем его по мере появления модулей, проверок и блокеров. Документ описывает фактическое состояние, а не заменяет контракт или прямые задачи участников.
 
-**Общая версия документа:** [INTEGRATION.md в main](https://github.com/George-Grechishnikov/AIbussines/blob/main/INTEGRATION.md). Копии в рабочих ветках сверяем с main перед интеграцией. Текущий код и общий каркас находятся в [feat/backend](https://github.com/George-Grechishnikov/AIbussines/tree/feat/backend); main пока не содержит приложение.
+**Общая версия документа:** [INTEGRATION.md в main](https://github.com/George-Grechishnikov/AIbussines/blob/main/INTEGRATION.md). Копии в рабочих ветках сверяем с main перед интеграцией. По просьбе пользователя весь готовый backend и общий каркас перенесены в [main](https://github.com/George-Grechishnikov/AIbussines/tree/main). Рабочая ветка backend — feat/backend. Новые ветки команды следует создавать от актуального main.
 
 ## 1. Как связываются три части
 
@@ -117,11 +117,11 @@ export function analyze(input: AnalysisInput): AnalysisResult;
 
 ### Шаг 1 — одна база и контракт
 
-- [x] Backend-каркас и контракт опубликованы в feat/backend.
+- [x] Backend-каркас, контракт и общая документация опубликованы в main; feat/backend сохранена для дальнейшей разработки.
 - [ ] Frontend и Core берут этот каркас, сохраняют свои области ответственности.
 - [ ] Если рабочие ветки уже содержат код, сначала сравнить изменения и контракт. Не пересоздавать приложение и не переписывать чужую работу.
 
-Для нового рабочего каталога можно начать с `git clone --branch feat/backend https://github.com/George-Grechishnikov/AIbussines.git`, затем создать свою ветку. Если feat/frontend или feat/core уже существует, не создавать её заново и не делать reset; интегрировать актуальную базу обычным Git-процессом команды.
+Для нового рабочего каталога можно начать с `git clone https://github.com/George-Grechishnikov/AIbussines.git`, затем создать свою ветку от main. Если frontend/core уже существует, не создавать её заново и не делать reset; интегрировать актуальный main обычным Git-процессом команды. Ветки core и «ядро», замеченные при последней проверке, пока содержали только начальный README; наличие ветки само по себе не означает готовность реализации.
 
 ### Шаг 2 — frontend + реальный backend без Core
 
@@ -169,3 +169,4 @@ export function analyze(input: AnalysisInput): AnalysisResult;
 | 2026-12-12 | Backend / feat/backend, 00818a1 | Опубликованы три Route Handlers, Yandex-адаптер, guided, Zod, паспорт и демо-каталог | Build, типы, lint, backend-тесты и HTTP smoke прошли; Core и живой Yandex ещё нужны |
 | 2026-12-12 | Backend / feat/backend, 78e35ce | Добавлены GitHub Actions, примеры запросов и приёмочные API-тесты настоящего Core | GitHub Actions №1 успешен; 34 теста прошли, 5 ждут Core |
 | 2026-12-12 | Общая документация | Создан этот план постепенного подключения frontend и Core | Следующие записи добавляют участники по мере выполнения |
+| 2026-12-12 | Интеграция / main | По прямой просьбе пользователя весь готовый backend, каркас, тесты и документы перенесены в main | Сохранена история main и backend; Core остаётся placeholder, живой Yandex ещё не проверен |
