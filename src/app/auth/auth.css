@@ -58,3 +58,5 @@
 @media (prefers-reduced-motion: reduce) {
   .sphere-pause, .auth-art-hint { display: none; }
 }
+.auth-developer { display:flex; align-items:center; justify-content:space-between; margin-top:14px; min-height:54px; border-top:1px solid var(--color-line); font-weight:580; }
+.auth-developer:hover, .auth-developer svg { color:var(--color-brand); }

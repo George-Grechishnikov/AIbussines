@@ -69,6 +69,7 @@ export function SignIn() {
                 <Link className="button button-outline" href="/diagnostic?demo=1">Открыть демопроект</Link>
               </div>
             </>}
+          <Link className="auth-developer" href="/developer">Кабинет разработчика <ArrowUpRight size={18} aria-hidden="true" /></Link>
         </section>
       </main>
     </div>

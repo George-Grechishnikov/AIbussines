@@ -301,7 +301,7 @@
   .rosa-phase svg { margin-bottom:24px; }
   .rosa-phase p { min-height:7em; }
   .rosa-colophon { height:auto; padding-block:24px; flex-wrap:wrap; gap:19px; }
-  .rosa-colophon nav { order:3; position:static; transform:none; justify-content:space-between; gap:10px; width:100%; font-size:14px; }
+  .rosa-colophon nav { flex-wrap:wrap; order:3; position:static; transform:none; justify-content:space-between; gap:10px; width:100%; font-size:14px; }
   .rosa-final { padding-block:1em; }
 }
 @media (max-width:369px) {

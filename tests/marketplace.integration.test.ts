@@ -34,9 +34,9 @@ function request(path: string, method: Method = "GET", cookie = "", body?: unkno
   });
 }
 
-async function login(account: number) {
+async function login(account: number, destination = "/api/auth/session") {
   activeIdentity = account;
-  const redirect = begin(request("/api/auth/github"));
+  const redirect = begin(request("/api/auth/github?returnTo=" + encodeURIComponent(destination)));
   expect(redirect.status).toBe(302);
   const target = new URL(redirect.headers.get("location")!);
   expect(target.hostname).toBe("github.com");
@@ -51,6 +51,7 @@ async function login(account: number) {
     "/api/auth/github/callback?code=abc&state=" + target.searchParams.get("state"), "GET", browserCookie,
   ));
   expect(response.status).toBe(303);
+  expect(response.headers.get("location")).toBe(base + destination);
   const authCookie = response.cookies.get("rosa_session")!;
   expect(authCookie.httpOnly).toBe(true);
   const cookie = "rosa_session=" + authCookie.value;
@@ -121,8 +122,21 @@ describe.skipIf(!testDb)("Marketplace against PostgreSQL", () => {
     }
   });
 
+  it("returns cancelled developer logins to the form without creating a session", async () => {
+    const start = begin(request("/api/auth/github?returnTo=/developer"));
+    const state = new URL(start.headers.get("location")!).searchParams.get("state");
+    const flow = start.cookies.get("rosa_github_flow")!.value;
+    const result = await callback(request(
+      "/api/auth/github/callback?error=access_denied&state=" + state, "GET", "rosa_github_flow=" + encodeURIComponent(flow),
+    ));
+    expect(result.status).toBe(303);
+    expect(result.headers.get("location")).toBe(base + "/developer?login=cancelled");
+    expect(result.cookies.get("rosa_github_flow")?.value).toBe("");
+    expect(result.cookies.has("rosa_session")).toBe(false);
+  });
+
   it("authenticates, moderates real records, ranks eligible verified experience and isolates data", async () => {
-    const first = await login(engineer);
+    const first = await login(engineer, "/developer");
     const second = await login(other);
     const admin = await login(moderator);
     const incompatible = await login(ineligible);

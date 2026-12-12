@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 600" fill="none">
+  <defs>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#93c9ff"/><stop offset=".24" stop-color="#526bff"/><stop offset=".54" stop-color="#233cff"/><stop offset="1" stop-color="#1015c0"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#1510ba"/><stop offset=".05" stop-color="#637bff"/><stop offset=".1" stop-color="#233cff"/><stop offset=".49" stop-color="#1112bc"/><stop offset=".505" stop-color="#445eff"/><stop offset=".52" stop-color="#0b0095"/><stop offset=".94" stop-color="#1121d6"/><stop offset="1" stop-color="#91d0ff"/>
+    </linearGradient>
+    <linearGradient id="light" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#f6f7ff"/><stop offset="1" stop-color="#a3c7ff"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" stroke="#fff" stroke-opacity=".28" stroke-width="1.2"/>
+    </pattern>
+    <filter id="blur" x="-60%" y="-70%" width="220%" height="240%"><feGaussianBlur stdDeviation="17"/></filter>
+    <rect id="plate" x="-160" y="-160" width="320" height="320" rx="33"/>
+    <g id="layer">
+      <path d="M-300 0v19q0 11 19 21l239 130q42 22 84 0l239-130q19-10 19-21V0Z" fill="url(#edge)"/>
+      <g transform="matrix(1 .54 -1 .54 0 0)">
+        <use href="#plate" fill="url(#top)" stroke="url(#light)" stroke-width="2"/>
+        <use href="#plate" fill="url(#grid)"/>
+      </g>
+    </g>
+    <g id="low">
+      <use href="#layer"/>
+      <use href="#plate" transform="matrix(.78 .42 -.78 .42 0 -25)" fill="#040088" opacity=".8" filter="url(#blur)"/>
+    </g>
+  </defs>
+  <g transform="translate(320 400) rotate(-8) scale(.96)">
+    <use href="#plate" transform="matrix(.87 .47 -.87 .47 0 40)" fill="#203df8" opacity=".26" filter="url(#blur)"/>
+    <use href="#low"/>
+    <use href="#low" y="-100"/>
+    <use href="#layer" y="-200"/>
+    <g transform="matrix(1 .54 -1 .54 0 -200)" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-52 -38l-38 38 38 38m104-76 38 38-38 38M17-64l-34 128"/>
+    </g>
+  </g>
+</svg>

@@ -52,6 +52,15 @@ function githubConfig() {
   return { origin, clientId, clientSecret, callback: origin + "/api/auth/github/callback" };
 }
 
+export function developerLoginAvailable() {
+  try {
+    githubConfig();
+    return Boolean(process.env.DATABASE_URL?.trim());
+  } catch {
+    return false;
+  }
+}
+
 function cookieOptions(maxAge: number) {
   return { httpOnly: true, secure: appOrigin().startsWith("https:"), sameSite: "lax" as const, path: "/", maxAge };
 }
@@ -112,13 +121,28 @@ async function githubJson(url: string, init: RequestInit) {
   }
 }
 
-function existingToken(request: NextRequest) {
+type CookieSource = { cookies: Pick<NextRequest["cookies"], "get"> };
+function existingToken(request: CookieSource) {
   const token = request.cookies.get(sessionCookie)?.value;
   return token && tokenPattern.test(token) ? tokenHash(token) : null;
 }
 
 export async function finishGithubLogin(request: NextRequest) {
   const flow = readFlow(request);
+  try {
+    return await exchangeCode(request, flow);
+  } catch (error) {
+    if (flow.path !== "/developer") throw error;
+    const cancelled = request.nextUrl.searchParams.get("error") === "access_denied";
+    const target = new URL("/developer", appOrigin());
+    target.searchParams.set("login", cancelled ? "cancelled" : "failed");
+    const response = NextResponse.redirect(target, { status: 303, headers: noStore });
+    clearGithubFlow(response);
+    return response;
+  }
+}
+
+async function exchangeCode(request: NextRequest, flow: z.infer<typeof flowSchema>) {
   const config = githubConfig();
   const db = database();
   const code = request.nextUrl.searchParams.get("code");
@@ -161,7 +185,7 @@ export function clearGithubFlow(response: NextResponse) {
 }
 
 type ActorRow = { id: string; github_id: string; github_login: string };
-export async function currentActor(request: NextRequest) {
+export async function currentActor(request: CookieSource) {
   const hash = existingToken(request);
   if (!hash) return null;
   const { rows } = await database().query<ActorRow>(
