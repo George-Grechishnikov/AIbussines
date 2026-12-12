@@ -3,8 +3,10 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowUpRight, LogOut, Moon, Plus, Sun } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { account, openChat, workspace, type Profile } from '@/lib/client/cabinet';
-import { clearSession, persistSession, restoreSession, type WizardSession } from '@/lib/client/diagnostic';
+import { markCompanyChat, persistAccountChat, restoreAccountChat } from '@/lib/client/chat-workspace';
+import { clearSession, type WizardSession } from '@/lib/client/diagnostic';
 import type { Company, Role } from '@/shared/workspace';
 import { industries } from '@/shared/matching';
 import { useWorkspaceTheme } from './use-workspace-theme';
@@ -19,10 +21,14 @@ function fields(event: FormEvent<HTMLFormElement>) {
   return Object.fromEntries(new FormData(event.currentTarget));
 }
 
-export function EntrepreneurCabinet() {
+export function EntrepreneurCabinet({ returnToChat, startRegistration }: {
+  returnToChat: boolean;
+  startRegistration: boolean;
+}) {
+  const router = useRouter();
   const { theme, switchTheme } = useWorkspaceTheme();
   const [user, setUser] = useState<Profile | null>(null);
-  const [register, setRegister] = useState(false);
+  const [register, setRegister] = useState(startRegistration);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selected, setSelected] = useState('');
   const [page, setPage] = useState<Page>('reports');
@@ -56,6 +62,10 @@ export function EntrepreneurCabinet() {
   async function load(profile: Profile | null, draft: WizardSession | null) {
     setUser(profile);
     if (!profile) return;
+    if (returnToChat) {
+      router.replace('/chat');
+      return;
+    }
     const data = await workspace();
     setCompanies(data.companies);
     const chosen = data.companies.find(c => c.id === draft?.companyId)
@@ -68,20 +78,28 @@ export function EntrepreneurCabinet() {
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const saving = new URLSearchParams(location.search).has('save');
-      const draft = saving ? restoreSession() : null;
-      setPending(draft);
-      setRegister(saving);
+      setRegister(saving || startRegistration);
       void run(async () => {
-        await initialize((await account()).user, draft);
-        if (saving && !draft?.report) setError('Не нашли расчёт в этой вкладке. Вернитесь в чат и повторите расчёт.');
+        const { user: profile } = await account();
+        const draft = saving && profile ? restoreAccountChat(profile.id) : null;
+        setPending(draft);
+        await initialize(profile, draft);
+        if (saving && profile && !draft?.report) setError('Не нашли расчёт в этой вкладке. Вернитесь в чат и повторите расчёт.');
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [startRegistration]);
 
   function login(event: FormEvent<HTMLFormElement>) {
     const values = fields(event);
-    void run(async () => load((await account({action:register ? 'register' : 'login', ...values})).user, pending));
+    void run(async () => {
+      const { user: profile } = await account({action:register ? 'register' : 'login', ...values});
+      const saving = new URLSearchParams(location.search).has('save');
+      const draft = saving && profile ? restoreAccountChat(profile.id) : null;
+      setPending(draft);
+      await load(profile, draft);
+      if (saving && !draft?.report) setError('Не нашли расчёт в этой вкладке. Вернитесь в чат и повторите расчёт.');
+    });
   }
 
   function logout() {
@@ -111,7 +129,10 @@ export function EntrepreneurCabinet() {
         const owner = data.companies.find(c => c.id === data.companyId);
         const saved = owner?.reports.find(item => item.id === data.reportId);
         if (!owner || !saved) throw new Error('Проверьте историю расчётов и повторите загрузку.');
-        persistSession({...pending, companyId:owner.id, companyName:owner.name, processId:saved.processId, report:saved});
+        if (user) {
+          persistAccountChat(user.id, {...pending, companyId:owner.id, companyName:owner.name, processId:saved.processId, report:saved});
+          markCompanyChat(user.id);
+        }
         setSavedId(saved.id);
         setPending(null);
         history.replaceState(null,'','/entrepreneur');
@@ -147,15 +168,15 @@ export function EntrepreneurCabinet() {
     <fieldset disabled={busy} className="cab-body" aria-busy={busy}>
       {error && <p className="cab-error" role="alert">{error}</p>}
       {notice && <p className="cab-notice" role="status">{notice}</p>}
-      {!ready ? <p>Открываем кабинет…</p> : !user ? <section className="cab-card cab-login">
+      {!ready || (returnToChat && user) ? <p role="status">{returnToChat && user ? 'Возвращаемся в чат…' : 'Открываем кабинет…'}</p> : !user ? <section className="cab-card cab-login">
         <small>{report ? 'Расчёт готов' : 'Кабинет предпринимателя'}</small>
-        <h1>{register ? 'Создайте аккаунт' : 'С возвращением'}</h1>
-        <p>{report ? 'После входа выберите компанию для сохранения расчёта. Данные останутся в этой вкладке.' : 'Все процессы, версии расчётов и проекты вашей компании в одном месте.'}</p>
+        <h1>{register ? 'Создайте кабинет предпринимателя' : 'С возвращением'}</h1>
+        <p>{report ? 'После входа выберите компанию для сохранения расчёта. Данные останутся в этой вкладке.' : returnToChat ? 'После входа откроется чат для диагностики вашего бизнеса.' : 'Все процессы, версии расчётов и проекты вашей компании в одном месте.'}</p>
         <form className="cab-form" onSubmit={login}>
           {register && <label>Ваше имя<input name="name" autoComplete="name" required maxLength={80}/></label>}
           <label>Электронная почта<input type="email" name="email" required autoComplete="email" maxLength={254}/></label>
           <label>Пароль<input type="password" autoComplete={register ? 'new-password' : 'current-password'} name="password" required minLength={8} maxLength={128} placeholder="От 8 символов"/></label>
-          <button className="button button-primary">{register ? 'Зарегистрироваться' : 'Войти'}</button>
+          <button className="button button-primary">{register ? 'Создать кабинет' : 'Войти'}</button>
         </form>
         <button className="cab-link" onClick={() => {setRegister(!register); setError('');}}>
           {register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'}
@@ -176,9 +197,9 @@ export function EntrepreneurCabinet() {
           {company && report && <button aria-pressed={page==='save'} onClick={() => navigate('save')}>Сохранить отчёт</button>}
           {company && <button aria-pressed={page==='create'} onClick={() => navigate('create')}><Plus size={16}/>Компания</button>}
           {company && !report && page==='reports' && company.role !== 'viewer' &&
-            <button className="button button-primary" onClick={() => openChat(company)}>Новая диагностика</button>}
+            <button className="button button-primary" onClick={() => openChat(user.id, company)}>Новая диагностика</button>}
         </nav>
-        {page === 'reports' && company && <CabinetReports key={company.id + savedId} company={company} savedId={savedId}/>}
+        {page === 'reports' && company && <CabinetReports accountId={user.id} key={company.id + savedId} company={company} savedId={savedId}/>}
         {page === 'save' && report && company && <section className="cab-card cab-narrow">
           <small>{company.name}</small><h2>{report.input.process}</h2>
           <p>Сохраним подтверждённые показатели, допущения, результат и заполненные требования. Переписка и звук в отчёт не попадут.</p>

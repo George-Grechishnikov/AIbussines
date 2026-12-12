@@ -5,37 +5,55 @@ import { speechError } from '@/lib/client/local-speech';
 import { followUp } from '@/lib/client/dialogue';
 import { ChatVortex } from './chat-vortex';
 import { Brand, BrandMark } from './brand';
+import { useChatSidebar } from './use-chat-sidebar';
 import { useWorkspaceTheme } from './use-workspace-theme';
 import Link from 'next/link';
 import { ChatMetrics } from './chat-metrics';
-import { ProjectPassport } from './project-passport';
-import { consult, missingCompany, startChoices } from '@/lib/client/consultation';
-import { chatIntent, assistantText, introductionReply, reviewReady, asksGoal, fromDescription, history, intro, invitation, localReply, promptFor, skip } from '@/lib/client/brief';
+import { ChatMarketplace, ChatPassportArchive, ChatWorkspaceTabs, focusWorkspaceTab, type PassportEntry, type WorkspaceTab } from './chat-project-panels';
+import { consult } from '@/lib/client/consultation';
+import { chatIntent, assistantText, introductionReply, reviewReady, asksGoal, fromDescription, history, localReply, promptFor, skip } from '@/lib/client/brief';
 import { nextStep, reviewText } from '@/lib/client/interview';
 import { projectStep } from '@/lib/client/project-interview';
 import { inputSchema, projectProfileSchema } from '@/lib/client/schemas';
-import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, ArrowUpRight, AudioLines, Box, ChevronDown, FileText, Moon, Sun, Mic, Paperclip, Plus, ScanLine, Sparkles, Square, X } from 'lucide-react';
-import { errorMessage, requestAnalysis, requestChat, requestPassport } from '@/lib/client/api';
-import { EMPTY_DRAFT, type ChatMessage, type PassportResponse } from '@/shared/contracts';
-import { defaultAssumptions, recommendationTitles, rubles, persistSession, restoreSession, type WizardSession } from '@/lib/client/diagnostic';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ArrowUp, AudioLines, Box, ChevronDown, FileText, PanelLeft, Store, Moon, Sun, Mic, Paperclip, Plus, ScanLine, Sparkles, Square, X } from 'lucide-react';
+import { errorMessage, requestAnalysis, requestChat, requestChatMatches, requestChatPassport } from '@/lib/client/api';
+import { EMPTY_DRAFT, type ChatMessage } from '@/shared/contracts';
+import type { ProjectProfile } from '@/shared/matching';
+import { appendChatPassport, factFields, projectCanRun, recommendationTitles, reportKey, rubles, type Report, type WizardSession } from '@/lib/client/diagnostic';
 
 const examples = [
   { icon: AudioLines, name: 'Обработка заявок', text: 'У нас сеть стоматологий. Администраторы пропускают входящие заявки. Как сократить потери?' },
   { icon: FileText, name: 'Документооборот', text: 'Бухгалтеры вручную проверяют 800 счетов в месяц. На каждый уходит 12 минут. Что можно автоматизировать?' },
   { icon: ScanLine, name: 'Контроль качества', text: 'На ферме нужно обнаруживать 95% дефектов яблок. Нужна студия с опытом в сельском хозяйстве.' },
 ];
-const initial: WizardSession = {
-  draft: EMPTY_DRAFT, messages: [], assumptions: defaultAssumptions, missing: [], mode: null,
-  report: null, simulation: null, demo: false, projectEnabled: false, projectDraft: {},
+type VectorChatProps = {
+  provider: string;
+  localSpeech: boolean;
+  neuralVoice: boolean;
+  initialSession: WizardSession;
+  saveSession: (session: WizardSession) => void;
+  onNewChat: () => void;
+  historyPanel: ReactNode;
+  passports: PassportEntry[];
+  activeChatId: string;
+  chatTitle: string;
 };
 
-export function VectorChat({ provider, localSpeech = false, neuralVoice = false }: { provider: string; localSpeech?: boolean; neuralVoice?: boolean }) {
+export function VectorChat({ provider, localSpeech, neuralVoice, initialSession, saveSession, onNewChat, historyPanel, passports, activeChatId, chatTitle }: VectorChatProps) {
   const { theme, switchTheme } = useWorkspaceTheme();
-  const [showMetrics, setShowMetrics] = useState(false);
+  const sidebar = useChatSidebar();
   const [calculating, setCalculating] = useState(false);
-  const [passport, setPassport] = useState<PassportResponse | null>(null);
-  const [session, setSession] = useState(initial);
+  const [tabs, setTabs] = useState<WorkspaceTab[]>(['chat']);
+  const [tab, selectTab] = useState<WorkspaceTab>('chat');
+  const [passportWaiting, setPassportWaiting] = useState(false);
+  const [passportError, setPassportError] = useState('');
+  const [matching, setMatching] = useState(false);
+  const [matchError, setMatchError] = useState('');
+  const [showComparison, setShowComparison] = useState(false);
+  const [session, setSession] = useState(() => initialSession.draft.process && !initialSession.messages.length
+    ? { ...initialSession, messages: [...history(initialSession), { role: 'assistant' as const, content: promptFor(initialSession) }] }
+    : initialSession);
   const [text, setText] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -45,55 +63,61 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
   const [menu, setMenu] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
+  const scrollOnReturn = useRef(false);
+  const panelToggle = useRef<HTMLButtonElement>(null);
   const task = useRef<AbortController | null>(null);
   const speech = useRef<Speech | null>(null);
-  const voice = useConversation(send, setNotice, busy || calculating, localSpeech, neuralVoice);
+  const voice = useConversation(send, setNotice, busy || calculating || matching || passportWaiting, localSpeech, neuralVoice);
   const active = session.messages.some(message => message.role === 'user') || !!session.draft.process;
   const step = nextStep(session);
   const projectQuestion = session.collectingProject ? projectStep(session.projectDraft) : undefined;
   const question = projectQuestion ?? step;
   const ready = reviewReady(session) && !session.report;
+  const currentReport = session.simulation ?? session.report;
+  const currentKey = currentReport ? reportKey(currentReport) : undefined;
+  const canMatch = projectCanRun(currentReport);
+  const market = session.marketplace?.key === currentKey && canMatch ? session.marketplace?.data : undefined;
+  const collected = factFields.filter(({ key }) => session.draft[key] !== null).length;
   const [retry, setRetry] = useState<{ previous: WizardSession; content: string } | null>(null);
-
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const saved = restoreSession();
-      if (saved && !saved.demo && (saved.messages.length || saved.companyId || saved.draft.process)) {
-        setSession(saved.draft.process && !saved.messages.length ? { ...saved, messages: [ ...history(saved), { role: 'assistant', content: promptFor(saved) } ] } : saved);
-        setShowMetrics(!!saved.report || matchMedia("(min-width:981px)").matches);
-      }
-    });
-    return () => cancelAnimationFrame(frame);
-  }, []);
 
   useEffect(() => () => {
     task.current?.abort();
     speech.current?.abort();
   }, []);
   useEffect(() => {
-    if (active && !showMetrics) end.current?.scrollIntoView({ block: 'nearest' });
-    else if (active && end.current?.parentElement) {
-      const thread = end.current.parentElement;
-      thread.scrollTop = thread.scrollHeight;
-    }
-  }, [active, session.messages, busy, showMetrics, passport]);
+    const current = thread.current;
+    if (!current) return;
+    if (current.offsetParent === null) scrollOnReturn.current = true;
+    else current.scrollTop = current.scrollHeight;
+  }, [session.messages, busy, calculating, notice, showComparison]);
 
-  function reset() {
-    voice.stop();
-    task.current?.abort();
-    cancelDictation();
-    persistSession(initial);
-    setSession(initial);
-    setCalculating(false);
-    setShowMetrics(false);
-    setPassport(null);
-    setRetry(null);
-    setBusy(false);
-    setMenu(false);
-    setText('');
-    setNotice('');
-    field.current?.focus();
+  useEffect(() => {
+    if (tab === 'chat' && scrollOnReturn.current && thread.current) {
+      thread.current.scrollTop = thread.current.scrollHeight;
+      scrollOnReturn.current = false;
+    }
+  }, [tab]);
+
+  function closePanel() {
+    sidebar.closeMobile();
+    panelToggle.current?.focus();
+  }
+
+  function openTab(next: WorkspaceTab) {
+    if (sidebar.mobileOpen) sidebar.closeMobile();
+    setTabs(open => open.includes(next) ? open : [...open, next]);
+    selectTab(next);
+    focusWorkspaceTab(next);
+  }
+
+  function closeTab(closing: WorkspaceTab) {
+    if (closing === 'chat') return;
+    const remaining = tabs.filter(item => item !== closing);
+    setTabs(remaining);
+    const next = closing === tab ? remaining[remaining.length - 1] : tab;
+    selectTab(next);
+    focusWorkspaceTab(next);
   }
 
   function record(next: WizardSession, question: string) {
@@ -102,9 +126,14 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
     const updated = { ...next, messages };
     const review = reviewReady(next) && !next.report;
     voice.reply(review ? question + ' ' + reviewText(next.draft) + '. Для расчёта скажите «Подтверждаю расчёт».' : question);
-    setSession(updated);
-    persistSession(updated);
+    keep(updated);
     setNotice('');
+    return updated;
+  }
+
+  function keep(next: WizardSession) {
+    setSession(next);
+    saveSession(next);
   }
 
   function edit(changes: Partial<WizardSession>) {
@@ -112,10 +141,9 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
     const next = { ...session, ...changes, report: null, simulation: null, collectingProject: false };
     if (nextStep(next).question !== step.question || session.report) advance(next);
     else {
-      setSession(next);
-      persistSession(next);
+      keep(next);
     }
-    setPassport(null);
+    setMatchError('');
   }
 
   function advance(next: WizardSession) {
@@ -129,9 +157,8 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
 
   async function send(answer = text) {
     const content = answer.trim();
-    if (!content || listening || busy || calculating) return;
+    if (!content || listening || busy || calculating || matching || passportWaiting) return;
     if (ready && /^подтверждаю расч[её]т[.!]?$/i.test(content)) return calculate();
-    if (!active && matchMedia('(min-width:981px)').matches) setShowMetrics(true);
     const messages: ChatMessage[] = [...history(session), { role: 'user' as const, content }].slice(-99);
     const pending = { ...session, messages };
     setRetry(null);
@@ -140,11 +167,8 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
     if (projectQuestion) {
       const profile = projectQuestion.answer(content);
       if (profile) {
-        const next = projectStep(profile);
         setText('');
-        record({ ...pending, projectDraft: profile, collectingProject: !!next, projectEnabled: !next,
-          report: session.report && !next ? { ...session.report, project: projectProfileSchema.parse(profile) } : session.report },
-          next?.question ?? 'Требования собраны. Откройте паспорт для сравнения исполнителей из демо-каталога.');
+        await resolveRequirements(pending, profile);
         return;
       }
     }
@@ -174,7 +198,9 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
     if (!projectQuestion && (direct || localQuestion)) {
       setText('');
       const next = { ...pending, ...direct, discovery: false };
-      if (!direct && session.mode === 'llm' && provider.startsWith('Ollama')) {
+      const nextQuestion = nextStep(next);
+      if (session.mode === 'llm' && provider.startsWith('Ollama') && !asksGoal(next) && !next.report
+        && (nextQuestion.kind === 'number' || nextQuestion.kind === 'readiness')) {
         const controller = new AbortController();
         task.current = controller;
         setBusy(true);
@@ -199,7 +225,7 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
     setText('');
     try {
       const response = await requestChat({
-        messages: messages.slice(-12), draft: previous.draft, projectDraft: previous.projectDraft,
+        messages: [ ...(previous.context ? [{ role: 'user' as const, content: 'Контекст бизнеса: ' + previous.context.slice(0, 500) }] : []), ...messages.slice(-11) ], draft: previous.draft, projectDraft: previous.projectDraft,
       }, controller.signal);
       if (controller.signal.aborted) return;
       if (response.mode === 'guided') {
@@ -214,15 +240,11 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
         projectEnabled: Boolean(response.project), simulation: changed ? null : previous.simulation, report: changed ? null : previous.report,
       };
       if (projectQuestion && !changed) {
-        const remaining = projectStep(projectDraft);
-        record({ ...next, collectingProject: !!remaining,
-          report: next.report ? { ...next.report, project: response.project } : null },
-          remaining?.question ?? 'Требования собраны. Откройте паспорт проекта.');
+        await resolveRequirements(next, projectDraft);
       } else {
         const updated = { ...next, collectingProject: false, discovery: false };
         if (next.report) record(updated, next.report.result.reasons.join('\n'));
-        else if (!previous.draft.process) record(updated, introductionReply(updated, response.reply));
-        else advance(updated);
+        else record(updated, introductionReply(updated, response.reply));
       }
     } catch {
       if (!controller.signal.aborted) fallback(previous, pending, content, 'offline');
@@ -244,7 +266,7 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
   async function calculate() {
     setRetry(null);
     const parsed = inputSchema.safeParse({ ...session.draft, ...session.assumptions });
-    if (!parsed.success || busy || calculating || !ready) return;
+    if (!parsed.success || busy || calculating || matching || passportWaiting || !ready) return;
     const controller = new AbortController();
     task.current = controller;
     setCalculating(true);
@@ -258,9 +280,11 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
       const selected = result.variants.find(v => v.strategy === result.recommendation);
       const value = selected && selected.strategy !== 'baseline'
         ? 'Чистый эффект за первый год — ' + rubles.format(selected.base.netYear) + '.' : '';
-      record({ ...session, report, simulation: null, messages: [...session.messages, { role: 'user', content: 'Подтверждаю расчёт' }] },
+      const updated = record({ ...session, report, simulation: null, marketplace: undefined,
+        messages: [...session.messages, { role: 'user', content: 'Подтверждаю расчёт' }] },
         [recommendationTitles[result.recommendation], value, result.reasons[0]].filter(Boolean).join('\n'));
-      if (!voice.active || matchMedia('(min-width:981px)').matches) setShowMetrics(true);
+      setShowComparison(false);
+      await buildPassport(updated, report, controller.signal);
     } catch (error) {
       if (!controller.signal.aborted) setNotice(errorMessage(error));
     } finally {
@@ -268,30 +292,123 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
     }
   }
 
-  function matchProject() {
-    if (session.report?.project) return void openPassport();
-    const next = projectStep(session.projectDraft);
-    if (next) record({ ...session, collectingProject: true }, next.question);
-    else void openPassport();
-    if (matchMedia('(max-width:980px)').matches) setShowMetrics(false);
-  }
-
-  async function openPassport() {
-    voice.stop();
-    if (!session.report) return;
-    if (missingCompany(session)) { advance(session); return; }
+  async function simulate(monthlyVolume: number | null) {
+    if (!session.report || busy || calculating || listening || matching || passportWaiting) return;
+    if (monthlyVolume === null || monthlyVolume === session.report.input.monthlyVolume) {
+      const updated = { ...session, simulation: null };
+      keep(updated);
+      return;
+    }
+    const input = inputSchema.safeParse({ ...session.report.input, monthlyVolume });
+    if (!input.success) return;
     const controller = new AbortController();
     task.current = controller;
     setCalculating(true);
+    setNotice('');
     try {
-      const { input, project } = session.simulation ?? session.report;
-      const data = await requestPassport({ input, project }, controller.signal);
-      if (!controller.signal.aborted) setPassport(data);
+      const { result } = await requestAnalysis({ input: input.data }, controller.signal);
+      if (controller.signal.aborted) return;
+      const updated = { ...session, simulation: { ...session.report, input: input.data, result } };
+      keep(updated);
     } catch (error) {
       if (!controller.signal.aborted) setNotice(errorMessage(error));
     } finally {
       if (!controller.signal.aborted) setCalculating(false);
     }
+  }
+
+  async function resolveRequirements(snapshot: WizardSession, projectDraft: Partial<ProjectProfile>) {
+    const next = projectStep(projectDraft);
+    if (next) {
+      record({ ...snapshot, projectDraft, collectingProject: true }, next.question);
+      return;
+    }
+    const parsed = projectProfileSchema.safeParse(projectDraft);
+    if (!parsed.success) {
+      setNotice('Проверьте требования проекта и целевой показатель.');
+      return;
+    }
+    const updated = record({ ...snapshot, projectDraft, collectingProject: false, projectEnabled: true,
+      report: snapshot.report ? { ...snapshot.report, project: parsed.data } : null,
+      simulation: snapshot.simulation ? { ...snapshot.simulation, project: parsed.data } : null,
+    }, 'Требования собраны. Подбираю исполнителей для этого проекта.');
+    await loadMatches(updated);
+  }
+
+  function matchProject() {
+    if (!canMatch || busy || calculating || matching || passportWaiting) return;
+    if (currentReport?.project) {
+      void loadMatches(session);
+      return;
+    }
+    openTab('chat');
+    const next = projectStep(session.projectDraft);
+    if (next) record({ ...session, collectingProject: true }, next.question);
+    else void resolveRequirements(session, session.projectDraft);
+  }
+
+  async function loadMatches(snapshot: WizardSession) {
+    const report = snapshot.simulation ?? snapshot.report;
+    if (!report?.project || !projectCanRun(report)) return;
+    const controller = new AbortController();
+    task.current = controller;
+    setMatching(true);
+    setMatchError('');
+    try {
+      const withPassport = await buildPassport(snapshot, report, controller.signal);
+      if (controller.signal.aborted) return;
+      const data = await requestChatMatches({ input: report.input, project: report.project }, controller.signal);
+      if (controller.signal.aborted) return;
+      const updated = { ...withPassport, marketplace: { key: reportKey(report), data } };
+      keep(updated);
+      setNotice(data.matches.length ? `Маркетплейс обновился. Подходящих исполнителей: ${data.matches.length}.` : data.reasons[0]);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        const message = errorMessage(error);
+        setMatchError(message);
+        setNotice(message);
+      }
+    } finally {
+      if (!controller.signal.aborted) setMatching(false);
+    }
+  }
+
+  async function buildPassport(snapshot: WizardSession, report: Report, signal: AbortSignal) {
+    const key = reportKey(report);
+    if (snapshot.passports?.some(item => item.key === key)) return snapshot;
+    setPassportWaiting(true);
+    setPassportError('');
+    try {
+      const data = await requestChatPassport({ input: report.input, project: report.project }, signal);
+      if (signal.aborted) return snapshot;
+      const updated = appendChatPassport(snapshot, report, data);
+      keep(updated);
+      return updated;
+    } catch (error) {
+      if (!signal.aborted) setPassportError(errorMessage(error));
+      return snapshot;
+    } finally {
+      if (!signal.aborted) setPassportWaiting(false);
+    }
+  }
+
+  function openPassport() {
+    openTab('passports');
+    if (!currentReport || busy || calculating || matching || passportWaiting) return;
+    const controller = new AbortController();
+    task.current = controller;
+    void buildPassport(session, currentReport, controller.signal);
+  }
+
+  function toggleFavorite(id: string) {
+    const ids = session.favoriteCandidates ?? [];
+    keep({ ...session, favoriteCandidates: ids.includes(id) ? ids.filter(item => item !== id) : [id, ...ids].slice(0, 100) });
+  }
+
+  function selectCandidate(id: string) {
+    if (currentKey) keep({ ...session,
+      selectedCandidate: session.selectedCandidate?.key === currentKey && session.selectedCandidate.id === id ? undefined : { key: currentKey, id },
+    });
   }
 
   function cancelDictation() {
@@ -354,32 +471,72 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
     }
   }
 
-  return <main id="main" data-theme={theme} className={active ? 'vector chatting' : 'vector'}>
-    <header>
-      <Brand />
-      <nav>
+  return <main id="main" data-theme={theme} className="vector chat-workspace"
+    data-sidebar-dragging={sidebar.dragging} style={{
+      '--chat-sidebar-width': `${sidebar.width}px`,
+      '--chat-sidebar-content-width': `${sidebar.contentWidth}px`,
+    } as CSSProperties}
+    onKeyDown={event => {
+      if (event.key === 'Escape' && sidebar.mobileOpen) closePanel();
+    }}>
+    <header className="chat-topbar">
+      <div className="chat-header-brand">
+        <button type="button" ref={panelToggle} className="chat-panel-toggle" aria-label="Панель чата"
+          aria-expanded={sidebar.visible} aria-controls="chat-sidebar" onClick={sidebar.toggle}>
+          <PanelLeft size={20} aria-hidden="true" />
+        </button>
+        {!sidebar.visible || sidebar.mobile ? <Brand /> : null}
+      </div>
+      <ChatWorkspaceTabs tabs={tabs} active={tab} chatTitle={chatTitle} select={selectTab} close={closeTab} />
+      <nav className="chat-header-actions" aria-label="Настройки чата">
         <Link href="/entrepreneur">Кабинет</Link>
-        <Link className="demo-link" href="/diagnostic?demo=1">Демо-отчёт <ArrowUpRight size={16} /></Link>
         <button className="theme-toggle" aria-label={theme === 'light' ? 'Тёмная тема' : 'Светлая тема'} onClick={switchTheme}>
           {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
         </button>
-        <button className="new-chat" onClick={reset} aria-label="Новый чат"><Plus size={17} /><span>Новый чат</span></button>
       </nav>
     </header>
-    {passport ? <section className="chat-passport">
-      <a className="button button-primary print-hidden" href="/entrepreneur?save=1">Сохранить в компании</a>
-      <ProjectPassport session={session} report={session.simulation ?? session.report} data={passport} error={null} pending={false} retry={openPassport} back={() => setPassport(null)}/>
-    </section> : <div className={active ? 'chat-body active' : 'chat-body'} data-panel={showMetrics}>
+    {sidebar.mobileOpen && <button className="chat-scrim" type="button" onClick={closePanel} aria-label="Закрыть панель" tabIndex={-1} />}
+    <div className="chat-sidebar-frame" data-open={sidebar.mobileOpen} data-visible={sidebar.visible}>
+      <div className="chat-sidebar-clip" inert={!sidebar.visible}>
+      <aside className="chat-sidebar" id="chat-sidebar" aria-label="Панель чата">
+        <div className="chat-sidebar-brand">
+          <Brand />
+          <button type="button" className="chat-panel-close" onClick={closePanel} aria-label="Закрыть панель"><X size={20} aria-hidden="true" /></button>
+        </div>
+        <div className="chat-sidebar-scroll">
+        <button type="button" className="button button-outline chat-new-thread" onClick={onNewChat}><Plus size={18} aria-hidden="true" /> Новый чат</button>
+        <nav className="chat-project-links" aria-label="Проект">
+          <button type="button" className="button button-outline" aria-controls={tabs.includes('marketplace') ? 'workspace-panel-marketplace' : undefined}
+            aria-pressed={tab === 'marketplace'} onClick={() => openTab('marketplace')}>
+            <Store size={17} aria-hidden="true" /> <span className="chat-project-label">Маркетплейс</span>
+            <span className="chat-project-count">{market?.matches.length ?? 0}</span>
+          </button>
+          <button type="button" className="button button-outline" aria-controls={tabs.includes('passports') ? 'workspace-panel-passports' : undefined}
+            aria-pressed={tab === 'passports'} onClick={openPassport}>
+            <FileText size={17} aria-hidden="true" /> <span className="chat-project-label">Паспорта проектов</span>
+            <span className="chat-project-count">{passports.length}</span>
+          </button>
+        </nav>
+        {historyPanel}
+        </div>
+      </aside>
+      </div>
+      <div className="chat-sidebar-resize" role="separator" aria-label="Ширина панели чата"
+        aria-controls="chat-sidebar" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={464}
+        aria-valuenow={Math.round(sidebar.width)} aria-valuetext={sidebar.width ? `${Math.round(sidebar.width)} пикселей` : 'Панель скрыта'}
+        tabIndex={0} {...sidebar.resize} />
+    </div>
+    <div className="chat-workspace-main" data-tab={tab}>
+    <div className="chat-main" id="workspace-panel-chat" role="tabpanel"
+      aria-labelledby="workspace-tab-chat" hidden={tab !== 'chat'}>
+    <div className={active ? 'chat-body active' : 'chat-body'}>
     <section className="conversation" data-phase={voice.phase}>
       {!active ? <div className="welcome">
         <ChatVortex />
         {session.companyName && <Link href="/entrepreneur" className="company-chip">{session.companyName}</Link>}
-        <h1>{intro}</h1>
-        <p role="status">{invitation}</p>
-        <div className="intro-actions">{startChoices.map((choice, index) =>
-          <button key={choice} type="button" className={index ? 'button button-outline' : 'button button-primary'}
-            onClick={() => void send(choice)} disabled={listening || busy}>{choice}</button>)}</div>
-      </div> : <div className="thread" aria-live="polite">
+        <h1>Что хотите улучшить?</h1>
+        <p>{promptFor(session)}</p>
+      </div> : <div ref={thread} className="thread" aria-live="polite">
         {session.messages.map((message, index) => <div className={message.role} key={index}>
           {message.role === 'assistant' && <BrandMark />}<span>{message.content}</span>
         </div>)}
@@ -388,7 +545,7 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
           <strong>Исходные данные</strong>{session.companyName && session.companyName + '\n'}{reviewText(session.draft)}
           <small>Прогнозные ставки взяты из демо-кейса. Проверьте их в показателях.</small>
         </div>}
-        {active && !busy && !calculating && !listening && <div className="answers">
+        {active && !busy && !calculating && !matching && !passportWaiting && !listening && <div className="answers">
           {session.discovery && <button onClick={() => void send('Перейдём к цифрам')}>Перейти к цифрам</button>}
           {asksGoal(session) && <button onClick={() => void send(skip)}>{skip}</button>}
           {!asksGoal(session) && !session.discovery && question.choices.map(choice => <button key={choice} onClick={() => {
@@ -404,19 +561,23 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
           {ready && <button className="primary-answer" onClick={calculate}>Подтвердить и рассчитать</button>}
           {session.report && !projectQuestion && <>
             <a href="/entrepreneur?save=1" className="button button-primary">Сохранить в компании</a>
-            {!showMetrics && <button onClick={() => { voice.stop(); setShowMetrics(true); }}>Сравнить варианты</button>}
             <button onClick={() => void send('Почему вы рекомендуете этот вариант?')}>Почему так?</button>
-            <button onClick={matchProject}>Подобрать исполнителя</button>
+            {canMatch && <button onClick={market ? () => openTab('marketplace') : matchProject}>{market ? 'Показать исполнителей' : 'Принять рекомендацию и подобрать'}</button>}
             <button onClick={openPassport}>Открыть паспорт</button>
           </>}
           {projectQuestion && <button onClick={() => record({ ...session, collectingProject: false }, 'Вернёмся к расчёту.')}>К расчёту</button>}
           {retry && <button onClick={() => askModel(retry.previous, retry.content)}>Повторить запрос к ИИ</button>}
         </div>}
-        <div ref={end} />
+        <details className="chat-inline-comparison" open={showComparison}
+          onToggle={event => setShowComparison(event.currentTarget.open)}>
+          <summary>{session.report ? 'Сравнение вариантов' : 'Показатели и исходные данные'}</summary>
+          {showComparison && <ChatMetrics session={session} edit={edit}
+            pending={busy || calculating || matching || passportWaiting || listening} calculate={ready ? calculate : undefined} simulate={simulate} />}
+        </details>
+        {notice && <p role="status" className="chat-notice">{notice}</p>}
       </div>}
-      {active && !busy && !listening && <div className="continue">
-        <a href={session.report ? '/diagnostic' : '/diagnostic?review=1'}>{session.report ? 'Сравнение' : 'Все данные'} ↗</a>
-        <button onClick={() => { if (matchMedia("(max-width:980px)").matches) voice.stop(); setShowMetrics(!showMetrics); }}>{showMetrics ? 'Скрыть показатели' : 'Показатели'} <ArrowUpRight size={16} /></button>
+      {active && <div className="continue">
+        <span>{calculating ? 'Считаем эффект…' : session.report ? 'Расчёт готов' : `Показатели собраны: ${collected} из ${factFields.length}`}</span>
       </div>}
       {voice.active && <div className="voice-bar">
         {active && <ChatVortex />}
@@ -440,7 +601,7 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
           <button onClick={cancelDictation}>Отменить</button>
         </div>}
         <textarea readOnly={listening} ref={field} aria-label="Сообщение" placeholder={active ? 'Ваш ответ…' : 'Расскажите, на что уходит много времени…'}
-          rows={3} maxLength={4000} value={text} disabled={busy || calculating}
+          rows={1} maxLength={4000} value={text} disabled={busy || calculating || matching || passportWaiting}
           onChange={event => { voice.stop(); setText(event.target.value); }}
           onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -473,7 +634,7 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
             {listening ? <Square size={16}/> : <Mic size={20}/>}</button>
           {!voice.active && <button aria-label="Начать разговор" title={localSpeech ? 'Начать разговор · Whisper на этом Mac' : 'Начать разговор · распознавание средствами браузера'}
             disabled={busy || calculating || listening} onClick={voice.start}><AudioLines size={21}/></button>}
-          <button className="send" disabled={calculating || listening} aria-label={busy ? 'Остановить' : 'Отправить'} onClick={() => {
+          <button className="send" disabled={calculating || matching || passportWaiting || listening} aria-label={busy ? 'Остановить' : 'Отправить'} onClick={() => {
             if (busy) {
               voice.stop();
               task.current?.abort();
@@ -486,13 +647,29 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
           }}>{busy ? <Square size={16} /> : <ArrowUp size={23} />}</button>
         </div>
       </div>
-      {notice && <p role="status" className="chat-notice">{notice}</p>}
-      {!active && !listening && <div className="quick">{examples.map(({ icon: Icon, name, text: prompt }) =>
-        <button key={name} onClick={() => { setText(prompt); field.current?.focus(); }}><Icon size={16} />{name}</button>)}</div>}
+      {!active && notice && <p role="status" className="chat-notice">{notice}</p>}
     </section>
-    {active && showMetrics && <ChatMetrics session={session} edit={edit} close={() => setShowMetrics(false)}
-      matchProject={matchProject} pending={busy || calculating || listening} calculate={ready ? calculate : undefined}/>}
-    </div>}
-    <footer><Box size={15} /> AI Vector Core <span>·</span> {session.mode && session.mode !== 'llm' ? 'Пошаговый режим без ИИ' : provider}</footer>
+    </div>
+    </div>
+    {tabs.includes('marketplace') && <section className="chat-project-pane" id="workspace-panel-marketplace" role="tabpanel"
+      aria-labelledby="workspace-tab-marketplace" hidden={tab !== 'marketplace'} tabIndex={0}>
+      <div className="chat-project-body">
+        <h2 className="chat-project-heading">Маркетплейс</h2>
+        <ChatMarketplace result={market} favorites={session.favoriteCandidates ?? []}
+          selected={session.selectedCandidate?.key === currentKey ? session.selectedCandidate?.id : undefined}
+          favorite={toggleFavorite} choose={selectCandidate} waiting={matching || calculating || passportWaiting}
+          error={matchError} start={matchProject} eligible={canMatch} calculated={!!currentReport} />
+      </div>
+    </section>}
+    {tabs.includes('passports') && <section className="chat-project-pane" id="workspace-panel-passports" role="tabpanel"
+      aria-labelledby="workspace-tab-passports" hidden={tab !== 'passports'} tabIndex={0}>
+      <div className="chat-project-body">
+        <h2 className="chat-project-heading">Паспорта проектов</h2>
+        <ChatPassportArchive passports={passports} activeChatId={activeChatId} waiting={passportWaiting}
+          error={passportError} regenerate={currentKey && !session.passports?.some(item => item.key === currentKey) ? openPassport : undefined} />
+      </div>
+    </section>}
+    </div>
+    <footer hidden={tab !== 'chat'}><Box size={15} /> AI Rasa Core <span>·</span> {session.mode && session.mode !== 'llm' ? 'Пошаговый режим без ИИ' : provider}</footer>
   </main>;
 }

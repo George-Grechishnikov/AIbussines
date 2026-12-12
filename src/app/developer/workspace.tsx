@@ -48,6 +48,7 @@ function Summary({ item }: { item: ProfileRecord | CaseRecord }) {
         <dt>Интеграции</dt><dd>{info.integrations.join(", ") || "Не указаны"}</dd>
         <dt>Внедрение</dt><dd>{info.setupPrice.toLocaleString("ru-RU")} ₽ · {info.deliveryDays} дн.</dd>
         <dt>Поддержка</dt><dd>{info.support ? "Есть" : "Нет"}</dd>
+        <dt>Связь</dt><dd>{info.contactUrl ? <a href={info.contactUrl} target="_blank" rel="noopener noreferrer">{info.contactUrl}</a> : "Ссылка не указана"}</dd>
       </dl>
     </> : <>
       <h2>{info.title}</h2><p>{info.contribution}</p>

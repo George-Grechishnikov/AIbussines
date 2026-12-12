@@ -17,6 +17,7 @@ export type DeveloperProfile = {
   setupPrice: number;
   deliveryDays: number;
   support: boolean;
+  contactUrl?: string;
 };
 
 export type DeveloperCase = {
@@ -66,4 +67,14 @@ export type MarketplaceMatchesResponse = {
     verification: "verified_relevant" | "self_reported";
   })[];
   reasons: string[];
+};
+
+export type ChatMarketplaceResponse = Omit<MarketplaceMatchesResponse, "passportId" | "matches"> & {
+  matches: (MarketplaceMatchesResponse["matches"][number] & {
+    summary: string;
+    skills: string[];
+    integrations: string[];
+    verifiedIndustries: Industry[];
+    contactUrl?: string;
+  })[];
 };

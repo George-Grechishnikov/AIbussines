@@ -21,7 +21,7 @@ function Brief({ session, report }: { session?: Pick<WizardSession, 'companyName
   </section>;
 }
 
-export function ProjectPassport({ data, error, pending, retry, back, session, report }: {
+export function ProjectPassport({ data, error, pending, retry, back, backLabel = 'К отчёту', session, report }: {
   session?: Pick<WizardSession, 'companyName' | 'context' | 'objective'>;
   report?: Report | null;
   data: PassportResponse | null;
@@ -29,11 +29,12 @@ export function ProjectPassport({ data, error, pending, retry, back, session, re
   pending: boolean;
   retry: () => void;
   back: () => void;
+  backLabel?: string;
 }) {
   return (
     <>
       <div className="passport-actions print-hidden">
-        <button type="button" className="button button-outline" onClick={back}><ArrowLeft size={17} aria-hidden="true" /> К отчёту</button>
+        <button type="button" className="button button-outline" onClick={back}><ArrowLeft size={17} aria-hidden="true" /> {backLabel}</button>
         {data && (data.passport || report) && <button type="button" className="button button-primary" onClick={() => window.print()}><Printer size={17} aria-hidden="true" /> Распечатать / сохранить PDF</button>}
       </div>
       {pending && <section className="panel panel-body" role="status">Готовим рекомендации…</section>}

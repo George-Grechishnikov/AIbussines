@@ -15,7 +15,7 @@ function effect(report: SavedReport) {
   return selected ? rubles.format(selected.base.netYear) : 'Нет прогноза';
 }
 
-export function CabinetReports({ company, savedId }: {company:Company; savedId?:string}) {
+export function CabinetReports({ accountId, company, savedId }: {accountId:string; company:Company; savedId?:string}) {
   const [selected, select] = useState(savedId);
   const [scenario, setScenario] = useState<keyof typeof scenarios>('base');
   const [passport, setPassport] = useState<PassportResponse | null>(null);
@@ -27,7 +27,7 @@ export function CabinetReports({ company, savedId }: {company:Company; savedId?:
   if (!current) return <section className="cab-card">
     <h2>Начните с одного процесса</h2>
     <p>Расскажите, где команда теряет время. Роса сравнит текущую работу, автоматизацию и ИИ.</p>
-    <button className="button button-primary" onClick={() => openChat(company)}>Начать диагностику <ArrowUpRight size={17}/></button>
+    <button className="button button-primary" onClick={() => openChat(accountId,company)}>Начать диагностику <ArrowUpRight size={17}/></button>
   </section>;
   const versions = reports.filter(item => item.processId === current.processId);
   const {input, result, project} = current;
@@ -74,7 +74,7 @@ export function CabinetReports({ company, savedId }: {company:Company; savedId?:
         <small>Версия правил ядра {result.rulesVersion}</small>
       </details>
       <div className="cab-row">
-        {company.role !== 'viewer' && <button className="button button-primary" onClick={() => openChat(company,current)}>Продолжить в чате</button>}
+        {company.role !== 'viewer' && <button className="button button-primary" onClick={() => openChat(accountId,company,current)}>Продолжить в чате</button>}
         <button className="button button-outline" onClick={showPassport}><FileText size={16}/>Паспорт проекта</button>
       </div>
     </section>

@@ -132,8 +132,8 @@ export function LandingExample() {
           </p>
         </div>
 
-        <Link className="rosa-demo-link" href={`/diagnostic?demo=1&volume=${volume}`}>
-          Открыть демо-кейс <ArrowUpRight size={22} aria-hidden="true" />
+        <Link className="rosa-demo-link" href="/chat">
+          Обсудить свой процесс <ArrowUpRight size={22} aria-hidden="true" />
         </Link>
       </div>
     </section>

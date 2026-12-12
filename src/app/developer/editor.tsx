@@ -66,13 +66,14 @@ export function ProfileEditor({ initial, save, ...props }: EditorProps<Developer
       skills: splitTags(text(form, "skills")), integrations: splitTags(text(form, "integrations")),
       availablePeople: Number(form.get("people")), setupPrice: Number(form.get("price")),
       deliveryDays: Number(form.get("days")), support: form.has("support"),
+      contactUrl: text(form, "contactUrl") || undefined,
     });
     if (parsed.success) {
       setError("");
       save(parsed.data);
     } else {
       const field = parsed.error.issues[0]?.path[0];
-      setError(field === "tasks" ? "Выберите хотя бы одну задачу." : field === "strategies" ? "Укажите направление работы."
+      setError(field === "contactUrl" ? "Введите публичную HTTPS-ссылку для связи." : field === "tasks" ? "Выберите хотя бы одну задачу." : field === "strategies" ? "Укажите направление работы."
         : field === "name" ? "Укажите имя от двух символов." : field === "summary" ? "Расскажите о себе хотя бы в 10 символах."
         : "Проверьте навыки и интеграции. В каждом списке до 60 значений по 120 символов.");
     }
@@ -87,6 +88,8 @@ export function ProfileEditor({ initial, save, ...props }: EditorProps<Developer
       </div>
       <label>Чем вы занимаетесь<textarea name="summary" required minLength={10} maxLength={2000} defaultValue={initial?.summary} rows={3}
         placeholder="Например, помогаю отделам продаж быстрее обрабатывать заявки из почты и мессенджеров." /></label>
+      <label>Публичная ссылка для связи<input type="url" name="contactUrl" maxLength={1200} defaultValue={initial?.contactUrl} placeholder="https://t.me/username" /></label>
+      <p className="dev-hint">Укажите ссылку, по которой заказчики смогут связаться с вами после публикации профиля.</p>
     </section>
     <section>
       <h2>Специализация</h2>

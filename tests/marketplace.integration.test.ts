@@ -1,9 +1,12 @@
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEMO_INPUT } from "@/shared/contracts";
-import type { CaseRecord, DeveloperCase, DeveloperProfile, MarketplaceMatchesResponse, MarketplacePassportResponse, ProfileRecord } from "@/shared/marketplace";
+import type { ChatMarketplaceResponse, CaseRecord, DeveloperCase, DeveloperProfile, MarketplaceMatchesResponse, MarketplacePassportResponse, ProfileRecord } from "@/shared/marketplace";
 import type { ProjectProfile } from "@/shared/matching";
+import { POST as signup } from "@/app/api/account/route";
+import { POST as chatMatches } from "@/app/api/marketplace/chat-matches/route";
+import { POST as chatPassport } from "@/app/api/marketplace/chat-passport/route";
 import { GET as begin } from "@/app/api/auth/github/route";
 import { GET as callback } from "@/app/api/auth/github/callback/route";
 import { DELETE as logout, GET as session } from "@/app/api/auth/session/route";
@@ -29,7 +32,7 @@ type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 function request(path: string, method: Method = "GET", cookie = "", body?: unknown, origin = base) {
   return new NextRequest(base + path, {
     method,
-    headers: { Cookie: cookie, Origin: origin, "Content-Type": "application/json" },
+    headers: { Cookie: cookie, Origin: origin, Host: new URL(base).host, "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
@@ -133,6 +136,47 @@ describe.skipIf(!testDb)("Marketplace against PostgreSQL", () => {
     expect(result.headers.get("location")).toBe(base + "/developer?login=cancelled");
     expect(result.cookies.get("rosa_github_flow")?.value).toBe("");
     expect(result.cookies.has("rosa_marketplace_session")).toBe(false);
+  });
+
+  it("ranks up to ten chat candidates for a company account and keeps demo offers out of its passport", async () => {
+    vi.stubEnv("ROSA_DB", ":memory:");
+    const registration = await signup(request("/api/account", "POST", "", {
+      action: "register", email: "marketplace-chat@example.org", name: "Entrepreneur", password: "local-test-password",
+    }));
+    expect(registration.status).toBe(200);
+    const cookie = registration.headers.getSetCookie()[0].split(";")[0];
+    const matchingPath = "/api/marketplace/chat-matches";
+    const passportPath = "/api/marketplace/chat-passport";
+    const skill = 'chat-market-' + randomUUID();
+    const body = { input: DEMO_INPUT, project: { ...project, requiredSkills: [skill] } };
+    expect((await chatMatches(request(matchingPath, "POST", "", body))).status).toBe(401);
+    expect((await chatMatches(request(matchingPath, "POST", cookie, body, "https://foreign.test"))).status).toBe(403);
+    const db = database();
+    const contacts = "https://example.org/market-contact";
+    let confirmed = "";
+    for (let index = 0; index < 12; index++) {
+      const id = randomUUID();
+      actors.push(id);
+      await db.query("INSERT INTO rosa_users (id, github_id, github_login) VALUES ($1, $2, $3)", [id, id, `market-${index}`]);
+      const details: DeveloperProfile = { ...profile, skills: [skill], setupPrice: index === 11 ? 999_999 : 30_000 + index * 3_000 };
+      if (index === 10) details.contactUrl = contacts;
+      await db.query("INSERT INTO marketplace_profiles (user_id, details, status) VALUES ($1, $2, 'published')", [id, details]);
+      if (index === 10) {
+        confirmed = id;
+        await db.query("INSERT INTO marketplace_cases (id, user_id, details, status, experience_verified) VALUES ($1, $2, $3, 'approved', true)",
+          [randomUUID(), id, example]);
+      }
+    }
+    const output = await chatMatches(request(matchingPath, "POST", cookie, body));
+    expect(output.status).toBe(200);
+    const data: ChatMarketplaceResponse = await output.json();
+    expect(data.matches).toHaveLength(10);
+    expect(data.matches[0]).toMatchObject({ id: confirmed, verification: "verified_relevant", verifiedIndustries: ["retail"], contactUrl: contacts });
+    expect(data.matches.slice(1).every(item => item.verification === "self_reported" && !item.contactUrl)).toBe(true);
+    expect((await chatMatches(request(matchingPath, "POST", cookie, { ...body, input: { ...DEMO_INPUT, monthlyVolume: 100 } }))).status).toBe(422);
+    const passport = await chatPassport(request(passportPath, "POST", cookie, body));
+    expect(passport.status).toBe(200);
+    expect(await passport.json()).toMatchObject({ passport: { title: expect.any(String) }, solutions: [] });
   });
 
   it("authenticates, moderates real records, ranks eligible verified experience and isolates data", async () => {

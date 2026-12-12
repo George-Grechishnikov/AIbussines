@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { effectLabels, validEffects } from '@/shared/effects';
+import { industries } from '@/shared/matching';
+import { publicHttpsUrl } from '@/shared/developer-schema';
+import type { ChatMarketplaceResponse } from '@/shared/marketplace';
 import { projectDraftSchema, projectProfileSchema } from '@/shared/project-schema';
 export { projectDraftSchema, projectProfileSchema } from '@/shared/project-schema';
 
@@ -27,6 +31,10 @@ export const assumptionsSchema = z.object({
 });
 
 export const inputSchema = assumptionsSchema.extend({
+  effects: z.array(z.object({
+    kind: z.enum(Object.keys(effectLabels) as (keyof typeof effectLabels)[]),
+    baseline: number, automation: number, ai: number, unitValue: number,
+  })).max(7).refine(validEffects).optional(),
   process: z.string(), monthlyVolume: number, minutesPerItem: number,
   hourlyCost: number, budget: number, readiness: readinessSchema,
 });
@@ -76,3 +84,18 @@ export const passportResponseSchema = z.object({
     })), excluded: z.array(z.object({ id: z.string(), reasons: strings })),
   }).optional(),
 });
+
+const format = z.enum(['individual', 'team', 'studio', 'integrator']);
+export const chatMarketplaceSchema = z.object({
+  catalog: z.literal('marketplace'), recommendation: z.enum(['automation', 'ai']),
+  rulesVersion: z.string(), suggestedFormat: format, complexity: number, reasons: strings,
+  matches: z.array(z.object({
+    id: z.uuid(), name: z.string(), summary: z.string(), format,
+    verification: z.enum(['verified_relevant', 'self_reported']),
+    score: number, netYear: number, setupPrice: number, deliveryDays: nullableNumber,
+    verifiedCases: number, relevantCases: number, reasons: strings,
+    skills: strings, integrations: strings,
+    verifiedIndustries: z.array(z.enum(Object.keys(industries) as (keyof typeof industries)[])),
+    contactUrl: publicHttpsUrl.optional(),
+  })).max(10),
+}) satisfies z.ZodType<ChatMarketplaceResponse>;

@@ -1,3 +1,4 @@
+import type { ChatMarketplaceResponse, CreateMarketplacePassport } from "./marketplace";
 import type {
   AnalyzeRequest, AnalyzeResponse, ChatRequest, ChatResponse, PassportRequest, PassportResponse,
 } from "./contracts";
@@ -76,6 +77,8 @@ export function createApiClient({ baseUrl = "", timeoutMs, fetcher }: ClientOpti
     chat: (request: ChatRequest, options?: RequestOptions) => post<ChatResponse>("/api/chat", request, options),
     analyze: (request: AnalyzeRequest, options?: RequestOptions) => post<AnalyzeResponse>("/api/analyze", request, options),
     passport: (request: PassportRequest, options?: RequestOptions) => post<PassportResponse>("/api/passport", request, options),
+    chatPassport: (request: PassportRequest, options?: RequestOptions) => post<PassportResponse>("/api/marketplace/chat-passport", request, options),
+    chatMatches: (request: CreateMarketplacePassport, options?: RequestOptions) => post<ChatMarketplaceResponse>("/api/marketplace/chat-matches", request, options),
   };
 }
 

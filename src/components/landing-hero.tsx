@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Menu, Play, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Menu, X } from 'lucide-react';
 import Link from 'next/link';
 import { Brand } from './brand';
 import { useScrollSteps } from '@/lib/client/use-scroll-steps';
@@ -60,7 +60,6 @@ export function LandingHero() {
           </div>
           <div className="rosa-actions">
             <Link href={slide.href} className="rosa-primary">{slide.action} <ArrowUpRight size={22} strokeWidth={2} aria-hidden="true" /></Link>
-            <Link href="/diagnostic?demo=1" className="rosa-play"><span><Play size={14} fill="currentColor" aria-hidden="true" /></span>Открыть демо</Link>
           </div>
         </div>
         <DecisionArt index={index} />

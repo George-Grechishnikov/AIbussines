@@ -126,7 +126,7 @@ export async function moderate(reviewer: string, decision: ReviewRequest) {
   return { kind: decision.kind, case: changed(rows) };
 }
 
-export async function marketplaceCandidates(): Promise<Contractor[]> {
+export async function marketplaceCandidates(): Promise<(Contractor & Pick<DeveloperProfile, "summary" | "contactUrl">)[]> {
   const { rows } = await database().query<{ id: string; details: DeveloperProfile; cases: ContractorCase[] }>(
     `SELECT p.user_id AS id, p.details, COALESCE((
        SELECT jsonb_agg(jsonb_build_object(

@@ -1,36 +1,36 @@
-import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
-import { factFields, recommendationTitles, rubles, strategyTitles, type WizardSession } from '@/lib/client/diagnostic';
+import { useState } from 'react';
+import { decimal, factFields, recommendationTitles, rubles, strategyTitles, volumeLimit, type WizardSession } from '@/lib/client/diagnostic';
 import { ForecastFields } from './process-form';
 import { MoneyChart } from './analysis-report';
 
 const scenarios = { conservative: 'Осторожный', base: 'Базовый', optimistic: 'Оптимистичный' };
 
-export function ChatMetrics({ session, edit, close, matchProject, pending, calculate }: {
+export function ChatMetrics({ session, edit, pending, calculate, simulate }: {
   session: WizardSession;
   edit: (changes: Partial<WizardSession>) => void;
-  matchProject: () => void;
-  close: () => void;
   pending: boolean;
   calculate?: () => void;
+  simulate: (monthlyVolume: number | null) => void;
 }) {
   const [scenario, setScenario] = useState<keyof typeof scenarios>('base');
-  const { draft, report } = session;
+  const { draft } = session;
+  const report = session.simulation ?? session.report;
   const result = report?.result;
   const selected = result?.variants.find(item => item.strategy === result.recommendation);
   const forecast = selected && selected.strategy !== 'baseline' ? selected[scenario] : undefined;
-  const panel = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (result) panel.current?.scrollTo({ top: 0 });
-  }, [result]);
   const rows = result?.variants.map(v => ({
     strategy: v.strategy, name: v.strategy === 'ai' ? 'ИИ' : v.strategy === 'baseline' ? 'Как есть' : 'Авто',
     year: v[scenario].netYear,
   }));
-  return <aside ref={panel} className="metrics" aria-label="Показатели и сравнение">
-    <div className="metric-title"><h2>{result ? 'Сравнение' : 'Показатели'}</h2><button onClick={close} aria-label="Вернуться в чат"><X size={20}/></button></div>
-    <p>{draft.process || 'Уточняем задачу'}</p>
-    {result && rows && <>
+  return <section className="metrics" aria-labelledby="metrics-title">
+    <div className="metric-title"><h2 id="metrics-title">{result ? 'Сравнение' : 'Показатели'}</h2></div>
+    <p>{draft.process || 'Показатели появятся по мере заполнения.'}</p>
+    {!result && <dl className="live-facts">
+      {factFields.map(({ key, label, unit }) => <div key={key} className="metric-row">
+        <dt>{label}</dt><dd>{draft[key] === null ? '—' : `${decimal.format(draft[key])} ${unit}`}</dd>
+      </div>)}
+    </dl>}
+    {result && report && rows && <>
       <div className="verdict" aria-live="polite">
         <small>Рекомендация по базовому сценарию</small>
         <h3>{recommendationTitles[result.recommendation]}</h3>
@@ -52,11 +52,25 @@ export function ChatMetrics({ session, edit, close, matchProject, pending, calcu
       {rows.map(row => <div className="metric-row" key={row.strategy}>
         {strategyTitles[row.strategy]}<strong>{rubles.format(row.year)}</strong>
       </div>)}
-      <a className="button button-primary" href="/entrepreneur?save=1">Сохранить в компании</a>
-      {!session.collectingProject && forecast && <button className="button button-outline" disabled={pending}
-        onClick={matchProject}>Подобрать исполнителя</button>}
+      <details className="stats-simulation">
+        <summary>Проверить другой объём</summary>
+        <form onSubmit={event => {
+          event.preventDefault();
+          simulate(Number(new FormData(event.currentTarget).get('volume')));
+        }}>
+          <label>Операций в месяц для прогноза
+            <input key={report.input.monthlyVolume} name="volume" type="number" required min={0} max={volumeLimit} step={1}
+              defaultValue={report.input.monthlyVolume} disabled={pending} />
+          </label>
+          <button type="submit" className="button button-outline" disabled={pending}>Пересчитать прогноз</button>
+        </form>
+        {session.simulation && <button type="button" className="text-button" disabled={pending}
+          onClick={() => simulate(null)}>Вернуть исходный объём</button>}
+      </details>
+      <a className="button button-primary" href="/entrepreneur?save=1">{session.simulation ? 'Сохранить исходный расчёт' : 'Сохранить в компании'}</a>
     </>}
-    {result && <h3 className="inputs-title">Исходные данные</h3>}
+    <details className="metric-inputs">
+    <summary>Исходные данные</summary>
     <form onSubmit={event => { event.preventDefault(); calculate?.(); }}>
     <fieldset disabled={pending}>
       <div className="metric-fields">{factFields.map(({ key, max, step, unit, label }) =>
@@ -69,5 +83,6 @@ export function ChatMetrics({ session, edit, close, matchProject, pending, calcu
     </fieldset>
     {calculate && <button className="button button-primary" disabled={pending} type="submit">Подтвердить и рассчитать</button>}
     </form>
-  </aside>;
+    </details>
+  </section>;
 }

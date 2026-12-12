@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DEMO_INPUT, type AnalysisInput, type Draft, type Readiness } from '@/shared/contracts';
 import { DIAGNOSTIC_FIELDS, getDiagnosticFieldLabel } from '@/shared/diagnostic-fields';
-import { assumptionsSchema, draftSchema, inputSchema, messageSchema, resultSchema, projectDraftSchema, projectProfileSchema } from './schemas';
+import { chatMarketplaceSchema, passportResponseSchema, assumptionsSchema, draftSchema, inputSchema, messageSchema, resultSchema, projectDraftSchema, projectProfileSchema } from './schemas';
 import type { ProjectProfile } from '@/shared/matching';
 
 // Keep input controls within the bounds accepted by the diagnostics API.
@@ -70,7 +70,13 @@ const savedReportSchema = reportSchema.extend({
   return { input: report.input, result: report.result, ...(report.project ? { project: report.project } : {}) };
 });
 
-const sessionSchema = z.object({
+const chatPassportSchema = z.object({
+  key: z.string(), createdAt: z.number(), report: reportSchema, data: passportResponseSchema,
+  companyName: z.string().optional(), context: z.string().optional(), objective: z.string().optional(),
+});
+
+export const sessionSchema = z.object({
+  chatId: z.uuid().optional(),
   introduction: z.enum(['meet', 'skip']).optional(),
   context: z.string().optional(),
   objective: z.string().optional(),
@@ -87,6 +93,10 @@ const sessionSchema = z.object({
   skipped: z.array(z.string()).optional(),
   discovery: z.boolean().optional(),
   collectingProject: z.boolean().optional(),
+  marketplace: z.object({ key: z.string(), data: chatMarketplaceSchema }).optional(),
+  favoriteCandidates: z.array(z.uuid()).max(100).optional(),
+  selectedCandidate: z.object({ key: z.string(), id: z.uuid() }).optional(),
+  passports: z.array(chatPassportSchema).max(20).optional(),
   report: savedReportSchema,
   simulation: savedReportSchema.default(null),
   projectEnabled: z.boolean().default(false), projectDraft: projectDraftSchema.default({}),
@@ -94,6 +104,21 @@ const sessionSchema = z.object({
 
 export type WizardSession = z.infer<typeof sessionSchema>;
 export type Report = z.infer<typeof reportSchema>;
+export type ChatPassport = z.infer<typeof chatPassportSchema>;
+
+export function reportKey(report: Report) {
+  return JSON.stringify([inputSchema.parse(report.input), report.project ? projectProfileSchema.parse(report.project) : null, report.result.rulesVersion]);
+}
+
+export function appendChatPassport(session: WizardSession, report: Report, data: ChatPassport['data']): WizardSession {
+  const { companyName, context, objective } = session;
+  const entry = { key: reportKey(report), report, data, createdAt: Date.now(), companyName, context, objective };
+  return { ...session, passports: [entry, ...(session.passports ?? [])].slice(0, 20) };
+}
+
+export function projectCanRun(report: Report | null) {
+  return report?.result.recommendation === 'ai' || report?.result.recommendation === 'automation';
+}
 
 // Preserve manual edits made while the chat request was in flight, including explicit unknowns.
 export function mergeProjectDraft(latest: Partial<ProjectProfile>, sent: Partial<ProjectProfile>, reply: Partial<ProjectProfile>) {

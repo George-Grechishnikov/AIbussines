@@ -77,6 +77,7 @@ export function rankContractors(
   netMonthly: number,
   contractors: readonly Contractor[],
   prioritizeVerified = false,
+  limit = 3,
 ): ContractorRanking {
   if (!taskMetrics[project.task]?.includes(project.target.metric)) {
     throw new Error("Показатель не соответствует задаче.");
@@ -159,7 +160,7 @@ export function rankContractors(
     Number(b.verification === "verified_relevant") - Number(a.verification === "verified_relevant") ||
     b.score - a.score || b.verifiedCases - a.verifiedCases ||
     a.setupPrice - b.setupPrice || a.id.localeCompare(b.id, "en"));
-  return { complexity, suggestedFormat, matches: matches.slice(0, 3), excluded };
+  return { complexity, suggestedFormat, matches: matches.slice(0, limit), excluded };
 }
 
 /** Demo adapter for the existing passport endpoint. */

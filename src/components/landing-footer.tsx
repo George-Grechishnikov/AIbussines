@@ -13,7 +13,6 @@ export function LandingFooter() {
           <Brand />
           <nav aria-label="Навигация в подвале">
             <a href="#how">Как работает</a>
-            <Link href="/diagnostic?demo=1">Открыть демо</Link>
             <Link href="/developer">Разработчикам</Link>
             <Link href="/auth">Войти</Link>
           </nav>

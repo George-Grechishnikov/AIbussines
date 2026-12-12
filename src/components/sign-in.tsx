@@ -3,11 +3,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowUpRight, CircleCheck, LogOut, MoveHorizontal } from 'lucide-react';
 import Link from 'next/link';
+import { demoName, setDemoName } from '@/lib/client/chat-workspace';
 import { productName } from '@/lib/brand';
 import { Brand } from './brand';
 import { TilesSphere } from './tiles-sphere';
 
-const profileKey = 'ai-vector:demo-profile';
+
 
 export function SignIn() {
   const [ready, setReady] = useState(false);
@@ -15,7 +16,7 @@ export function SignIn() {
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      try { setProfile(sessionStorage.getItem(profileKey)?.slice(0, 60) || null); } catch { /* Storage is optional. */ }
+      setProfile(demoName() || null);
       setReady(true);
     });
     return () => cancelAnimationFrame(frame);
@@ -25,12 +26,12 @@ export function SignIn() {
     event.preventDefault();
     const name = String(new FormData(event.currentTarget).get('name') ?? '').trim().slice(0, 60) || 'Участник демо';
     setProfile(name);
-    try { sessionStorage.setItem(profileKey, name); } catch { /* Use the profile on this page. */ }
+    setDemoName(name);
   }
 
   function exit() {
     setProfile(null);
-    try { sessionStorage.removeItem(profileKey); } catch { /* The in-memory profile is cleared. */ }
+    setDemoName('');
   }
 
   return (
@@ -49,7 +50,7 @@ export function SignIn() {
             <>
               <h1 id="auth-title">Демо-профиль</h1>
               <p className="auth-explainer"><CircleCheck size={18} aria-hidden="true" /> {profile}</p>
-              <Link className="button button-primary button-interactive auth-action" href="/diagnostic">
+              <Link className="button button-primary button-interactive auth-action" href="/chat">
                 <span>Перейти к диагностике</span><span className="button-motion" aria-hidden="true"><ArrowUpRight size={18} /></span>
               </Link>
               <button type="button" className="auth-guest" onClick={exit}><LogOut size={15} aria-hidden="true" /> Выйти</button>
@@ -66,7 +67,7 @@ export function SignIn() {
               </form>
               <div className="auth-demo-entry">
                 <p>Демо без регистрации</p>
-                <Link className="button button-outline" href="/diagnostic?demo=1">Открыть демопроект</Link>
+                <Link className="button button-outline" href="/chat">Открыть демочат</Link>
               </div>
             </>}
           <Link className="auth-cabinet" href="/entrepreneur">Кабинет предпринимателя <ArrowUpRight size={18} aria-hidden="true" /></Link>

@@ -1,7 +1,8 @@
 import type { Company, SavedReport, WorkspaceResponse } from '@/shared/workspace';
 import { industries } from '@/shared/matching';
+import { markCompanyChat, persistAccountChat } from './chat-workspace';
 import { EMPTY_DRAFT } from '@/shared/contracts';
-import { assumptionsFromInput, defaultAssumptions, draftFromInput, persistSession, recommendationTitles, type WizardSession } from './diagnostic';
+import { assumptionsFromInput, defaultAssumptions, draftFromInput, recommendationTitles, type WizardSession } from './diagnostic';
 
 export type Profile = { id: string; name: string; email: string };
 async function request<T>(path: string, command?: object): Promise<T> {
@@ -18,7 +19,7 @@ async function request<T>(path: string, command?: object): Promise<T> {
 export const account = (command?: object) => request<{user: Profile | null}>('/api/account', command);
 export const workspace = (command?: object) => request<WorkspaceResponse>('/api/workspace', command);
 
-export function openChat(company: Company, report?: SavedReport) {
+export function openChat(accountId: string, company: Company, report?: SavedReport) {
   const industry = (Object.keys(industries) as (keyof typeof industries)[]).find(key => industries[key] === company.industry);
   const session: WizardSession = {
     companyId: company.id, companyName: company.name, processId: report?.processId,
@@ -32,6 +33,7 @@ export function openChat(company: Company, report?: SavedReport) {
       { role: 'assistant', content: recommendationTitles[report.result.recommendation] + '\n' + report.result.reasons.join('\n') },
     ] : [],
   };
-  persistSession(session);
+  persistAccountChat(accountId, session);
+  markCompanyChat(accountId);
   window.location.assign(new URL('/chat', window.location.origin));
 }

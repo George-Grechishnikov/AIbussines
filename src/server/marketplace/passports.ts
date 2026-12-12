@@ -4,7 +4,7 @@ import { rankContractors } from "@/core/matching";
 import { runAnalysis } from "@/server/analysis";
 import { ApiFailure } from "@/server/http";
 import { createPassport } from "@/server/passport";
-import type { CreateMarketplacePassport, MarketplaceMatchesResponse, MarketplacePassportResponse } from "@/shared/marketplace";
+import type { ChatMarketplaceResponse, CreateMarketplacePassport, MarketplaceMatchesResponse, MarketplacePassportResponse } from "@/shared/marketplace";
 import type { AnalysisInput } from "@/shared/contracts";
 import type { ProjectProfile } from "@/shared/matching";
 import { database } from "./db";
@@ -51,5 +51,32 @@ export async function findMatches(owner: string, passportId: string): Promise<Ma
     matches: ranking.matches.map(match => ({ ...match, verification: match.verification ?? "self_reported" })),
     reasons: ranking.matches.length ? [] : catalog.length ? ["Нет исполнителей, подходящих под требования паспорта."] :
       ["В каталоге пока нет опубликованных профилей."],
+  };
+}
+
+export async function matchChatProject(data: CreateMarketplacePassport): Promise<ChatMarketplaceResponse> {
+  const result = runAnalysis(data.input);
+  const strategy = result.recommendation;
+  if (strategy !== "automation" && strategy !== "ai") {
+    throw new ApiFailure(422, "PILOT_NOT_RECOMMENDED", result.reasons[0] ?? "Текущая рекомендация не предполагает пилот.");
+  }
+  const variant = result.variants.find(item => item.strategy === strategy)!;
+  const catalog = await marketplaceCandidates();
+  const ranking = rankContractors(data.project, strategy, data.input.budget, variant.base.netMonthly, catalog, true, 10);
+  const candidates = new Map(catalog.map(item => [item.id, item]));
+  return {
+    catalog: "marketplace", recommendation: strategy, rulesVersion: result.rulesVersion,
+    suggestedFormat: ranking.suggestedFormat, complexity: ranking.complexity,
+    matches: ranking.matches.map(match => {
+      const candidate = candidates.get(match.id)!;
+      return {
+        ...match, verification: match.verification ?? "self_reported",
+        summary: candidate.summary, skills: candidate.skills, integrations: candidate.integrations,
+        verifiedIndustries: Array.from(new Set(candidate.cases.filter(item => item.experienceVerified).map(item => item.industry))),
+        contactUrl: candidate.contactUrl,
+      };
+    }),
+    reasons: ranking.matches.length ? [] : catalog.length ? ["Нет исполнителей, подходящих под требования проекта."] :
+      ["В маркетплейсе пока нет опубликованных профилей."],
   };
 }
