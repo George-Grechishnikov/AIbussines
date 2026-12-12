@@ -17,6 +17,7 @@
 .vector {
   --halo: color-mix(in srgb, var(--color-brand) 12%, transparent);
   --edge: color-mix(in srgb, var(--color-brand) 40%, var(--paper));
+  --wave: linear-gradient(112deg, #233cff, #509aff 14%, #91e6ff 23%, #2747ff 39%, #839aff 53%, #26baff 70%, #a1e7ff 81%, #233cff);
   --logo-size: clamp(29px, 2.45vw, 40px);
   color: var(--color-ink);
   background: radial-gradient(ellipse at 50% 48%, var(--paper), var(--color-canvas) 72%);
@@ -62,14 +63,37 @@
   .welcome p { margin: 17px 0 42px; font-size: clamp(15px,2vw,18px); color: var(--color-muted); }
   .composer {
     position: relative;
+    isolation: isolate;
     border: 1.5px solid transparent;
     border-radius: 29px;
     background: linear-gradient(var(--paper), var(--paper)) padding-box,
-      linear-gradient(110deg, var(--edge), var(--color-brand), var(--edge), var(--selection), var(--color-brand), var(--edge)) border-box;
+      var(--wave) border-box;
     background-size: 220% 100%;
     animation: chat-sheen 9s ease-in-out infinite alternate;
     box-shadow: 0 6px 32px var(--halo);
     padding: 23px 21px 17px;
+  }
+  .composer::before {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: inherit;
+    background: var(--wave);
+    background-size: 220% 100%;
+    animation: inherit;
+    filter: blur(12px);
+    opacity: .26;
+    pointer-events: none;
+    z-index: -2;
+  }
+  .composer::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--paper);
+    pointer-events: none;
+    z-index: -1;
   }
   .composer:focus-within { box-shadow: 0 5px 36px var(--halo), 0 0 0 3px var(--halo); }
   @media (prefers-reduced-motion: reduce) {
