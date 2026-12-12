@@ -6,7 +6,7 @@ export function LandingFooter() {
   return (
     <footer className="rosa-end">
       <div className="rosa-wrap">
-        <Link className="rosa-final" href="/diagnostic?begin=1">
+        <Link className="rosa-final" href="/chat">
           <span>Начать<br />диагностику</span><ArrowUpRight strokeWidth={1.2} aria-hidden="true" />
         </Link>
         <div className="rosa-colophon">

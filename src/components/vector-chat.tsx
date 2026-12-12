@@ -1,10 +1,11 @@
 'use client';
 
-import { productName } from '@/lib/brand';
+import { Brand, BrandMark } from './brand';
+import { useWorkspaceTheme } from './use-workspace-theme';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, ArrowUpRight, AudioLines, Box, ChevronDown, FileText, Layers, Mic, Paperclip, Plus, ScanLine, Sparkles, Square, X } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, AudioLines, Box, ChevronDown, FileText, Moon, Sun, Mic, Paperclip, Plus, ScanLine, Sparkles, Square, X } from 'lucide-react';
 import { apiClient } from '@/shared/api-client';
 import { EMPTY_DRAFT, type ChatMessage } from '@/shared/contracts';
 import { defaultAssumptions, persistSession, type WizardSession } from '@/lib/client/diagnostic';
@@ -29,6 +30,7 @@ type Speech = {
 };
 
 export function VectorChat() {
+  const { theme, switchTheme } = useWorkspaceTheme();
   const router = useRouter();
   const [session, setSession] = useState(initial);
   const [text, setText] = useState('');
@@ -109,25 +111,31 @@ export function VectorChat() {
     recognition.start();
   }
 
-  return <main id="main" className={active ? 'vector chatting' : 'vector'}>
+  return <main id="main" data-theme={theme} className={active ? 'vector chatting' : 'vector'}>
     <header>
-      <Link href="/overview" className="vector-logo"><Layers size={30} />{productName}</Link>
+      <Brand />
       <nav>
         <Link href="/diagnostic?demo=1">Демо-отчёт <ArrowUpRight size={16} /></Link>
-        <button onClick={reset}><Plus size={17} /> Новый чат</button>
+        <button className="theme-toggle" aria-label={theme === 'light' ? 'Тёмная тема' : 'Светлая тема'} onClick={switchTheme}>
+          {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
+        </button>
+        <button className="new-chat" onClick={reset} aria-label="Новый чат"><Plus size={17} /><span>Новый чат</span></button>
       </nav>
     </header>
     <section className="conversation">
       {!active ? <div className="welcome">
-        <div className="orbit" aria-hidden="true">{Array.from({ length: 38 }, (_, i) =>
-          <i key={i} style={{ transform: `rotate(${i * 4.74}deg) rotateX(57deg) rotateY(${i * 2}deg)` }} />)}</div>
+        <div className="orbit" aria-hidden="true">
+          {Array.from({ length: 32 }, (_, i) => (
+            <i key={i} style={{ animationDelay: `-${i * 0.25}s` }} />
+          ))}
+        </div>
         <h1>Что хотите улучшить?</h1>
         <p>Опишите свой бизнес, и я помогу оценить пользу автоматизации</p>
       </div> : <div className="thread" aria-live="polite">
         {session.messages.map((message, index) => <div className={message.role} key={index}>
-          {message.role === 'assistant' && <Layers size={20} />}<span>{message.content}</span>
+          {message.role === 'assistant' && <BrandMark />}<span>{message.content}</span>
         </div>)}
-        {busy && <div className="assistant"><Layers size={20} />Изучаю задачу…</div>}
+        {busy && <div className="assistant"><BrandMark />Изучаю задачу…</div>}
         <div ref={end} />
       </div>}
       {active && !busy && <div className="continue">

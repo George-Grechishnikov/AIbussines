@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useWorkspaceTheme } from './use-workspace-theme';
 import { ArrowUpRight, BarChart3, ClipboardList, FileText, LayoutDashboard, Moon, Plus, Sun, MessageCircle, ListOrdered } from 'lucide-react';
 import Link from 'next/link';
 import { ApiClientError } from '@/shared/api-client';
@@ -44,7 +45,7 @@ export function Diagnostic() {
   const [session, setSession] = useState(emptySession);
   const [hydrated, setHydrated] = useState(false);
   const [stage, setStage] = useState<Stage>('overview');
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const { theme, switchTheme } = useWorkspaceTheme();
   const [pane, setPane] = useState<InterviewView>('quick');
   const [revision, setRevision] = useState(0);
   const [settings, setSettings] = useState<AnalysisInput | null>(null);
@@ -131,7 +132,6 @@ export function Diagnostic() {
       setPane(review || initial.demo ? 'facts' : starting || initial.mode === 'llm' ? 'chat' : 'quick');
       if (beginning || starting) setStage('process');
       else if (initial.report) setStage('report');
-      try { if (localStorage.getItem('rassa:workspace-theme') === 'dark') setTheme('dark'); } catch { /* Optional preference. */ }
       setHydrated(true);
       if (!demo && description) void sendChat(description, initial);
     });
@@ -290,12 +290,6 @@ export function Diagnostic() {
   const projectName = session.draft.process?.trim() || 'Новый проект';
   const titles = { overview: session.draft.process?.trim() || 'Обзор проекта', process: 'Диагностика процесса', report: 'Сравнение вариантов', passport: 'Паспорт проекта' };
   const subtitle = stage === 'report' ? 'Горизонт прогноза 12 месяцев' : stage === 'passport' ? report?.input.process : (session.demo ? 'Демонстрационный проект' : null);
-
-  function switchTheme() {
-    const next = theme === 'light' ? 'dark' : 'light';
-    setTheme(next);
-    try { localStorage.setItem('rassa:workspace-theme', next); } catch { /* Optional preference. */ }
-  }
 
   return (
     <div className="workspace-shell" data-theme={theme}>

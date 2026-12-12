@@ -65,7 +65,7 @@ input::placeholder, textarea::placeholder { color: var(--color-muted); opacity: 
 .skip-link:focus { clip-path: none; pointer-events: auto; }
 
 .workspace-shell { display: grid; grid-template: auto 1fr / 218px minmax(0, 1fr); min-height: 100svh; background: var(--color-canvas); color: var(--color-ink); }
-.workspace-shell[data-theme="dark"] {
+.workspace-shell[data-theme="dark"], .vector[data-theme="dark"] {
   color-scheme: dark;
   --color-ink: #fafaf8;
   --color-muted: #b6b6c1;
