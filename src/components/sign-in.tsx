@@ -55,7 +55,7 @@ export function SignIn() {
               <button type="button" className="auth-guest" onClick={exit}><LogOut size={15} aria-hidden="true" /> Выйти</button>
             </> :
             <>
-              <h1 id="auth-title">Вход в {productName}</h1>
+              <h1 id="auth-title">Вход в «{productName}»</h1>
               <p className="auth-explainer">Демо-профиль доступен в этой вкладке.</p>
               <form className="auth-form" onSubmit={enter}>
                 <label className="field" htmlFor="demo-name">Имя для профиля <span className="auth-optional">(по желанию)</span></label>

@@ -14,13 +14,13 @@ const tiles = latitudeBands.flatMap((latitude, row) => {
 });
 
 const tileColors = [
-  ['#edf4f8', '#3d5f73'],
-  ['#567a91', '#ebf6f7'],
-  ['#bad0e0', '#335b70'],
-  ['#deebf3', '#496b81'],
-  ['#648a99', '#e7f2ef'],
-  ['#c4dedc', '#2f6068'],
-  ['#cfdfec', '#47697b'],
+  ['#f4f4f2', '#213bff'],
+  ['#2020f0', '#eeeef8'],
+  ['#c8ccff', '#212432'],
+  ['#e4e6f4', '#2727dc'],
+  ['#101012', '#ffffff'],
+  ['#435cff', '#ffffff'],
+  ['#f6f6f6', '#101012'],
 ];
 
 function drawTile(ctx: CanvasRenderingContext2D, design: number) {

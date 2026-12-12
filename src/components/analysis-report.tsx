@@ -15,7 +15,7 @@ const scenarios = [
 ] as const;
 type ScenarioKey = typeof scenarios[number]['key'];
 const chartLabels: Record<Strategy, string> = { baseline: 'Как есть', automation: 'Авто', ai: 'ИИ' };
-const colors = { baseline: '#8096ac', automation: '#155b60', ai: '#5d929a' };
+const colors = { baseline: 'var(--plot-base)', automation: 'var(--plot-auto)', ai: 'var(--plot-ai)' };
 const strategyOrder: Strategy[] = ['baseline', 'automation', 'ai'];
 const compact = new Intl.NumberFormat('ru-RU', { notation: 'compact' });
 
@@ -32,7 +32,7 @@ function MoneyChart({ data }: { data: { strategy: Strategy; name: string; year: 
             cursor={{ fill: 'var(--surface)' }} />
           <ReferenceLine y={0} stroke="var(--line-strong)" />
           <Bar dataKey="year" name="Эффект за год" maxBarSize={62} isAnimationActive={false} radius={4}>
-            {data.map(item => <Cell key={item.strategy} fill={item.year < 0 ? '#b6534c' : colors[item.strategy]} />)}
+            {data.map(item => <Cell key={item.strategy} fill={item.year < 0 ? 'var(--negative)' : colors[item.strategy]} />)}
           </Bar>
         </BarChart>
       </ResponsiveContainer>

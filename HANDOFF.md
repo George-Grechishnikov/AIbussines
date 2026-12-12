@@ -1,4 +1,4 @@
-# Расса ai · AI Vector · 12 декабря 2026
+# Роса · AI Vector · 12 декабря 2026
 
 Рабочая ветка George — feat/backend. Общая версия в [main](https://github.com/George-Grechishnikov/AIbussines). Интегрированы фронт 8e6e288 и Core 23fdb79. Автор Core отвечает за математику. Контракты и справочники лежат в src/shared. Подробности и история есть в INTEGRATION.md.
 

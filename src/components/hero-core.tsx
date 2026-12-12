@@ -1,56 +1,43 @@
 'use client';
 
-import { useState } from 'react';
-import { BarChart3, ClipboardList, FileText, ShieldCheck, SlidersHorizontal } from 'lucide-react';
-import { BrandMark } from './brand';
-import { productName } from '@/lib/brand';
+import { useScrollSteps } from '@/lib/client/use-scroll-steps';
 
-const modules = [
-  { icon: ClipboardList, title: 'Диагностика', description: 'Фиксируем объём операций, время и стоимость работы.', x: 104, y: 120, path: 'M104 120 Q208 84 279 167' },
-  { icon: ShieldCheck, title: 'Готовность', description: 'Проверяем замеры, доступ к данным, возможность интеграции и ответственных.', x: 236, y: 47, path: 'M236 47 Q205 116 279 167' },
-  { icon: BarChart3, title: 'Экономика', description: 'Сравниваем текущий процесс, обычную автоматизацию и внедрение ИИ.', x: 429, y: 91, path: 'M429 91 Q331 62 279 167' },
-  { icon: SlidersHorizontal, title: 'Симулятор', description: 'Пересчитываем прогноз и рекомендацию, когда вы меняете вводные.', x: 455, y: 223, path: 'M455 223 Q383 266 279 167' },
-  { icon: FileText, title: 'Паспорт', description: 'Собираем требования к пилоту и критерии, по которым его стоит оценить.', x: 209, y: 272, path: 'M209 272 Q285 255 279 167' },
+const phases = [
+  ['Процесс', 'Опишите задачу своими словами', 'Например, «менеджеры вручную разбирают входящие заявки». Роса уточнит объём работы и затраты. Вы проверите цифры перед расчётом.'],
+  ['Готовность', 'Проверьте условия для запуска', 'Есть ли доступ к данным, кто отвечает за процесс и можно ли подключить ваши системы? Если что-то неизвестно, оставьте вопрос открытым.'],
+  ['Экономика', 'Сравните три подхода', 'Посмотрите, сколько можно сэкономить за год с учётом внедрения и поддержки. Вариант с ручной работой служит точкой отсчёта.'],
+  ['Симулятор', 'Поменяйте исходные цифры', 'Проверьте, как рост числа заявок, новая ставка или цена внедрения влияют на срок окупаемости и выбор стратегии.'],
+  ['Паспорт', 'Получите план пилота', 'Для выгодного варианта Роса составит черновик ТЗ и предложит критерии проверки. Если запуск стоит отложить, вы получите следующие шаги.'],
 ];
 
 export function HeroCore() {
-  const [current, setCurrent] = useState(0);
-  const active = modules[current];
-
+  const { track, index: active, select } = useScrollSteps(phases.length);
   return (
-    <figure className="orbit" aria-label={`Схема расчёта ${productName}`}>
-      <div className="orbit-top">
-        <span>{productName}</span>
-        <span className="orbit-top-note">Схема расчёта</span>
+    <div ref={track} id="how" className="rosa-reel rosa-how-reel">
+    <section className="rosa-method rosa-wrap" aria-labelledby="how-title">
+      <h2 id="how-title">Как работает Роса</h2>
+      <div className="rosa-method-body">
+        <div className="rosa-phases" role="group" aria-label="Этапы диагностики">
+          {phases.map(([title], i) => <button key={title} type="button" aria-pressed={i===active}
+            aria-controls="phase-description" onClick={() => select(i)}>
+            <span>0{i+1}</span>{title}
+          </button>)}
+        </div>
+        <div className="rosa-phase" id="phase-description" aria-live="polite">
+          <svg viewBox="-180 -100 360 200" fill="none" stroke="currentColor" aria-hidden="true">
+            {Array.from({ length: 44 }, (_, i) => {
+              const t = i / 43;
+              return <ellipse key={i} cx={0} cy={0} rx={68} ry={23 + 15 * Math.cos(t*Math.PI)} style={{
+                transform:`translate(${(t-.5)*208}px,${Math.sin(Math.PI * (t*(active+1) + active*.43))*25}px) rotate(${(t-.5)*(125+75*active)+90}deg)`,
+                transitionDelay:`${i*6}ms`,
+              }} />;
+            })}
+          </svg>
+          <div key={active} className="rosa-explanation" data-label={phases[active][0]}><h3>{phases[active][1]}</h3>
+          <p>{phases[active][2]}</p></div>
+        </div>
       </div>
-      <div className="orbit-map" role="group" aria-label="Этапы расчёта">
-        <svg className="orbit-geometry" viewBox="0 0 560 320" aria-hidden="true">
-          <g className="orbit-guides">
-            <path d="M25 167 H535 M279 17 V302" strokeDasharray="2 7" />
-            <ellipse cx="279" cy="167" rx="211" ry="107" transform="rotate(-16 279 167)" />
-            <ellipse cx="279" cy="167" rx="230" ry="128" transform="rotate(-16 279 167)" opacity=".55" />
-            <circle cx="279" cy="167" r="67" strokeDasharray="2 5" />
-            <path d="M33 35v18m-9-9h18m469 210v18m-9-9h18m-469 10v18m-9-9h18" />
-          </g>
-          <g className="orbit-routes">
-            {modules.map(({ title, path }) => <path key={title} d={path} />)}
-            <path className="orbit-route-active" d={active.path} />
-            <path key={active.title} className="orbit-beam" d={active.path} pathLength="1" />
-          </g>
-        </svg>
-        <div className="orbit-hub" aria-hidden="true"><BrandMark /></div>
-        {modules.map(({ icon: Icon, x, y, title }, index) => (
-          <button key={title} type="button" className="orbit-node" style={{ left: `${100 * x / 560}%`, top: `${100 * y / 320}%` }}
-            onClick={() => setCurrent(index)} aria-label={title} aria-pressed={index === current} aria-controls="orbit-detail">
-            <Icon size={20} aria-hidden="true" />
-            <span className="orbit-node-label">{title}</span>
-          </button>
-        ))}
-      </div>
-      <figcaption className="orbit-caption" id="orbit-detail" aria-live="polite">
-        <span className="orbit-count">{String(current + 1).padStart(2, '0')} / {String(modules.length).padStart(2, '0')}</span>
-        <div><h2>{active.title}</h2><p>{active.description}</p></div>
-      </figcaption>
-    </figure>
+    </section>
+    </div>
   );
 }

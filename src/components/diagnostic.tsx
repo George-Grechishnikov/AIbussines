@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, BarChart3, ClipboardList, FileText, LayoutDashboard, Moon, Plus, Sun } from 'lucide-react';
+import { ArrowUpRight, BarChart3, ClipboardList, FileText, LayoutDashboard, Moon, Plus, Sun, MessageCircle, ListOrdered } from 'lucide-react';
 import Link from 'next/link';
 import { ApiClientError } from '@/shared/api-client';
 import { DEMO_INPUT, EMPTY_DRAFT, type AnalysisInput, type ChatMessage, type PassportResponse } from '@/shared/contracts';
@@ -10,15 +10,22 @@ import { projectProfileSchema } from '@/shared/project-schema';
 import { PROJECT_LABELS, projectMissingFields } from '@/shared/project-fields';
 import { errorMessage, requestAnalysis, requestChat, requestPassport } from '@/lib/client/api';
 import {
-  defaultAssumptions, demoVolumes, draftFromInput, guidedQuestion, mergeChatDraft, persistSession,
+  defaultAssumptions, demoVolumes, draftFromInput, guidedDraft, mergeChatDraft, persistSession,
   restoreSession, takeDescription, mergeProjectDraft, type Report, type WizardSession,
 } from '@/lib/client/diagnostic';
 import { AnalysisReport } from './analysis-report';
 import { Brand } from './brand';
 import { ChatPanel, ProcessForm } from './process-form';
 import { ProjectPassport } from './project-passport';
+import { QuickInterview } from './quick-interview';
 import { ProjectOverview } from './project-overview';
 
+const views = [
+  { id: 'quick', label: 'По шагам', icon: ListOrdered },
+  { id: 'chat', label: 'Чат', icon: MessageCircle },
+  { id: 'facts', label: 'Все данные', icon: ClipboardList },
+] as const;
+type InterviewView = (typeof views)[number]['id'];
 type Stage = 'overview' | 'process' | 'report' | 'passport';
 const stages = [
   { id: 'overview', label: 'Обзор', mobileLabel: 'Обзор', icon: LayoutDashboard },
@@ -38,7 +45,8 @@ export function Diagnostic() {
   const [hydrated, setHydrated] = useState(false);
   const [stage, setStage] = useState<Stage>('overview');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
-  const [mobilePane, setMobilePane] = useState<'chat' | 'facts'>('chat');
+  const [pane, setPane] = useState<InterviewView>('quick');
+  const [revision, setRevision] = useState(0);
   const [settings, setSettings] = useState<AnalysisInput | null>(null);
   const [passport, setPassport] = useState<PassportResponse | null>(null);
   const [chatBusy, setChatBusy] = useState(false);
@@ -67,10 +75,19 @@ export function Diagnostic() {
     setChatBusy(true);
     setChatError(null);
 
+    function showQuestionnaire(mode: 'guided' | 'offline') {
+      setSession(current => ({
+        ...current, mode, missing: [],
+        draft: guidedDraft(current.draft, snapshot.draft, content),
+        messages: append(current, 'Сейчас доступна анкета без ИИ. Укажите ответы по одному.'),
+      }));
+    }
+
     try {
       const draft = { ...snapshot.draft, process: snapshot.draft.process?.trim() || null };
       const response = await requestChat({ messages: messages.slice(-12), draft, ...(snapshot.projectEnabled ? { projectDraft: snapshot.projectDraft } : {}) }, controller.signal);
       if (controller.signal.aborted) return;
+      if (response.mode === 'guided') return showQuestionnaire('guided');
       setSession(current => ({
         ...current,
         messages: append(current, response.reply),
@@ -88,9 +105,7 @@ export function Diagnostic() {
       } else if (!(error instanceof ApiClientError && [404, 405, 501, 503].includes(error.status))) {
         setChatError(errorMessage(error));
       }
-      setSession(current => ({
-        ...current, mode: 'offline', missing: [], messages: append(current, guidedQuestion(current.draft)),
-      }));
+      showQuestionnaire('offline');
     } finally {
       if (!controller.signal.aborted) setChatBusy(false);
     }
@@ -105,13 +120,14 @@ export function Diagnostic() {
       const description = starting ? takeDescription() : '';
       const requestedVolume = Number(url.searchParams.get('volume'));
       const volume = demoVolumes.find(value => value === requestedVolume) ?? DEMO_INPUT.monthlyVolume;
+      const saved = restoreSession();
       const initial = demo ? { ...demoSession, draft: { ...demoSession.draft, monthlyVolume: volume } } :
         starting ? { ...emptySession, draft: { ...EMPTY_DRAFT, process: description || null } } :
-          restoreSession() ?? emptySession;
+          beginning && saved?.demo ? emptySession : saved ?? emptySession;
 
       if (demo || starting || beginning) window.history.replaceState(null, '', '/diagnostic');
       setSession(initial);
-      setMobilePane(initial.demo ? 'facts' : 'chat');
+      setPane(initial.demo ? 'facts' : starting || initial.mode === 'llm' ? 'chat' : 'quick');
       if (beginning || starting) setStage('process');
       else if (initial.report) setStage('report');
       try { if (localStorage.getItem('rassa:workspace-theme') === 'dark') setTheme('dark'); } catch { /* Optional preference. */ }
@@ -160,7 +176,8 @@ export function Diagnostic() {
     stopAnalysis();
     clearPassport();
     setSession(next);
-    setMobilePane(next.demo ? 'facts' : 'chat');
+    setPane(next.demo ? 'facts' : 'quick');
+    setRevision(value => value + 1);
     setSettings(null);
     setChatBusy(false);
     setAnalysisBusy(false);
@@ -180,14 +197,19 @@ export function Diagnostic() {
     setAnalysisError(null);
   }
 
-  function openProcess(pane?: 'chat' | 'facts') {
+  function openProcess(view?: InterviewView) {
     stopAnalysis();
     clearPassport();
     setSettings(null);
     setAnalysisBusy(false);
     setAnalysisError(null);
-    setMobilePane(pane ?? (session.demo || session.draft.process ? 'facts' : 'chat'));
+    setPane(view ?? (session.demo || session.report ? 'facts' : session.mode === 'llm' ? 'chat' : 'quick'));
     setStage('process');
+  }
+
+  function changeView(next: InterviewView) {
+    setPane(next);
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
   async function runAnalysis(input: AnalysisInput, controller: AbortController, base: boolean, project?: ProjectProfile) {
@@ -266,7 +288,7 @@ export function Diagnostic() {
 
   const projectName = session.draft.process?.trim() || 'Новый проект';
   const titles = { overview: session.draft.process?.trim() || 'Обзор проекта', process: 'Диагностика процесса', report: 'Сравнение вариантов', passport: 'Паспорт проекта' };
-  const subtitle = stage === 'process' ? 'Уточните данные процесса и подтвердите факты.' : stage === 'report' ? 'Горизонт прогноза 12 месяцев' : stage === 'passport' ? report?.input.process : (session.demo ? 'Демонстрационный проект' : null);
+  const subtitle = stage === 'report' ? 'Горизонт прогноза 12 месяцев' : stage === 'passport' ? report?.input.process : (session.demo ? 'Демонстрационный проект' : null);
 
   function switchTheme() {
     const next = theme === 'light' ? 'dark' : 'light';
@@ -309,29 +331,31 @@ export function Diagnostic() {
           </div>
       </aside>
       <main className="workspace" id="main">
-        <div className="workspace-heading">
+        <div className={stage === 'process' ? 'sr-only' : 'workspace-heading'}>
           <div><h1 tabIndex={-1} ref={titleRef}>{titles[stage]}</h1>{subtitle && <p>{subtitle}</p>}</div>
         </div>
         {!hydrated && <p role="status">Открываем диагностику…</p>}
         {hydrated && stage === 'overview' && <ProjectOverview draft={session.draft} demo={session.demo} hasReport={!!report}
           onStart={() => openProcess()} onOpenFacts={() => openProcess('facts')} onOpenDemo={() => reset(demoSession, 'overview')} />}
         {hydrated && stage === 'process' && <>
-          <div className="mobile-panes" role="group" aria-label="Вид диагностики">
-            <button type="button" aria-controls="diagnostic-chat" aria-pressed={mobilePane === 'chat'} onClick={() => setMobilePane('chat')}>Интервью</button>
-            <button type="button" aria-controls="diagnostic-facts" aria-pressed={mobilePane === 'facts'} onClick={() => setMobilePane('facts')}>Факты</button>
+          <div className="interview-views" role="group" aria-label="Вид диагностики">
+            {views.map(({ id, label, icon: Icon }) => (
+              <button type="button" key={id} aria-pressed={pane === id} onClick={() => changeView(id)}>
+                <Icon size={17} aria-hidden="true" />{label}
+              </button>
+            ))}
           </div>
-          <div className="diagnostic-grid" data-mobile-pane={mobilePane}>
-            <ChatPanel messages={session.messages} mode={session.mode} pending={chatBusy} rateLimited={chatCooldown > 0} error={chatError} demo={session.demo}
-              onOpenFacts={() => {
-                setMobilePane('facts');
-                requestAnimationFrame(() => document.getElementById('process-title')?.focus());
-              }} onSend={content => { revise({}); void sendChat(content, session); }} />
-            <ProcessForm draft={session.draft} assumptions={session.assumptions} missing={session.missing}
+          <div className="diagnostic-grid" key={revision}>
+            {pane === 'quick' && <QuickInterview draft={session.draft} updateDraft={draft => revise({ draft })} onReview={() => changeView('facts')} />}
+            {pane === 'chat' && <ChatPanel messages={session.messages} mode={session.mode} pending={chatBusy} rateLimited={chatCooldown > 0}
+              draft={session.draft} updateDraft={draft => revise({ draft })} error={chatError} demo={session.demo}
+              onOpenFacts={() => changeView('facts')} onSend={content => { revise({}); void sendChat(content, session); }} />}
+            {pane === 'facts' && <ProcessForm draft={session.draft} assumptions={session.assumptions} missing={session.missing}
               updateDraft={draft => revise({ draft })} updateAssumptions={assumptions => revise({ assumptions })}
               onConfirm={confirm} pending={analysisBusy || chatBusy} error={analysisError} mode={session.mode}
               projectEnabled={session.projectEnabled} projectDraft={session.projectDraft}
               enableProject={projectEnabled => { chatTask.current?.abort(); setChatBusy(false); revise({ projectEnabled }); }}
-              updateProject={projectDraft => revise({ projectDraft })} />
+              updateProject={projectDraft => revise({ projectDraft })} />}
           </div>
         </>}
         {hydrated && stage === 'report' && report && session.report && <AnalysisReport report={report} settings={settings ?? report.input} original={session.report.input}

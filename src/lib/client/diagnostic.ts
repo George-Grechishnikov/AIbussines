@@ -29,6 +29,14 @@ export const assumptionsFromInput = ({ realizationFactor, automation, ai }: Anal
 
 export const defaultAssumptions = assumptionsFromInput(DEMO_INPUT);
 
+// The first local answer names the process. Numeric facts always require
+// dedicated controls when the provider cannot extract them.
+export function guidedDraft(latest: Draft, sent: Draft, content: string): Draft {
+  const name = content.trim();
+  if (latest.process || sent.process || !name || name.length > 300) return latest;
+  return { ...latest, process: name };
+}
+
 export function guidedQuestion(draft: Draft) {
   if (!draft.process?.trim()) return `${DIAGNOSTIC_FIELDS.process.question} Укажите его в карточке.`;
   const missingFact = factFields.find(({ key }) => draft[key] === null);

@@ -17,6 +17,7 @@
     "node": ">=24"
   },
   "dependencies": {
+    "@fontsource-variable/inter-tight": "^5.3.1",
     "@fontsource-variable/manrope": "^5.2.0",
     "lucide-react": "^0.577.0",
     "next": "16.5.1",
@@ -24,6 +25,7 @@
     "react-dom": "19.3.1",
     "recharts": "^3.11.3",
     "server-only": "^0.0.1",
+    "three": "^0.187.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -31,6 +33,7 @@
     "@types/node": "^22.20.8",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "^0.187.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",

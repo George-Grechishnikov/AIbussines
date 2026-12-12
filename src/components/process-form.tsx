@@ -1,58 +1,133 @@
-import type { FormEvent, ReactNode } from 'react';
-import { ArrowRight, ClipboardList, MessageSquare, SendHorizontal, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useRef, type FormEvent, type ReactNode } from 'react';
+import { ArrowRight, ArrowUp, ClipboardList, SlidersHorizontal } from 'lucide-react';
 import type { ChatMessage, Draft } from '@/shared/contracts';
 import { DIAGNOSTIC_FIELDS, READINESS_OPTIONS } from '@/shared/diagnostic-fields';
 import { productName } from '@/lib/brand';
 import { defaultAssumptions, factFields, guidedQuestion, moneyLimit, readinessFields, strategyTitles, type WizardSession } from '@/lib/client/diagnostic';
 import type { ProjectProfile } from '@/shared/matching';
 import { ProjectRequirements } from './project-requirements';
+import { BrandMark } from './brand';
+import './interview-chat.css';
 
 export function InlineNotice({ children, error = false }: { children: ReactNode; error?: boolean }) {
   return <div className={error ? 'notice notice-error' : 'notice'} role={error ? 'alert' : 'status'}>{children}</div>;
 }
 
-export function ChatPanel({ messages, mode, pending, rateLimited, error, onSend, onOpenFacts, demo }: {
+const starters = ['Обработка заявок', 'Проверка документов', 'Подготовка отчётов'];
+const quickAnswers = {
+  monthlyVolume: [100, 500, 1000, 2000],
+  minutesPerItem: [5, 10, 15, 30],
+  hourlyCost: [500, 750, 1000, 1500],
+  budget: [0, 50000, 100000, 250000],
+};
+
+export function ChatPanel({ messages, mode, pending, rateLimited, error, onSend, onOpenFacts, demo, draft, updateDraft }: {
   messages: ChatMessage[];
   mode: WizardSession['mode'];
   pending: boolean;
   rateLimited: boolean;
   error: string | null;
   demo: boolean;
+  draft: Draft;
+  updateDraft: (next: Draft) => void;
   onSend: (content: string) => void;
   onOpenFacts: () => void;
 }) {
+  const log = useRef<HTMLDivElement>(null);
+  const local = mode === 'guided' || mode === 'offline';
+  const blocked = pending || (!local && rateLimited);
+  const hasProcess = Boolean(draft.process?.trim());
+  const answered = factFields.filter(({ key }) => draft[key] !== null);
+  const progress = answered.length + Number(hasProcess);
+  const total = factFields.length + 1;
+  const complete = progress === total;
+  const next = local && hasProcess ? factFields.find(({ key }) => draft[key] === null) : undefined;
+  const opening = !messages.length && !pending;
+  const question = !hasProcess ? 'Какой процесс хотите улучшить?'
+    : next ? next.question
+    : complete ? 'Проверьте готовность к внедрению и подтвердите данные.'
+    : 'Расскажите, сколько времени и денег уходит на этот процесс.';
+
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [messages, pending]);
+
+  function answer(value: string, form: HTMLFormElement | null) {
+    if (blocked || !value) return;
+    form?.reset();
+    if (!local) onSend(value);
+    else if (!hasProcess) updateDraft({ ...draft, process: value });
+    else if (next) updateDraft({ ...draft, [next.key]: Number(value) });
+  }
+
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const message = String(new FormData(form).get('message') ?? '').trim();
-    if (!pending && !rateLimited && message) { onSend(message); form.reset(); }
+    const value = String(new FormData(form).get('message') ?? '').trim();
+    answer(value, form);
   }
 
   return (
-    <section className="panel chat-panel" id="diagnostic-chat" aria-labelledby="chat-title">
-      <div className="panel-head">
-        <div className="panel-title"><MessageSquare size={20} aria-hidden="true" /><h2 id="chat-title">Интервью</h2></div>
-        {mode && <span className="chat-mode">{mode === 'llm' ? 'ИИ' : 'Режим анкеты'}</span>}
-      </div>
-      <div className="chat-log" role="log" aria-label="Сообщения диагностики" ref={element => { if (element) element.scrollTop = element.scrollHeight; }}>
-        <div className="chat-row"><span className="chat-author">{productName}</span><p>
-          {demo ? 'Данные демо загружены. Проверьте карточку и запустите расчёт.' :
-            'Какой процесс будем оценивать? Расскажите, что делают сотрудники и что вы хотите изменить.'}
-        </p></div>
-        {messages.map((message, index) => (
-          <div className={`chat-row chat-${message.role}`} key={index}>
-            <span className="chat-author">{message.role === 'user' ? 'Вы' : productName}</span><p>{message.content}</p>
+    <section className="interview-chat" id="diagnostic-chat" aria-labelledby="chat-title">
+      <header className="interview-heading">
+        <h2 id="chat-title"><BrandMark />{productName}</h2>
+        {mode && <span>{mode === 'llm' ? 'ИИ' : mode === 'offline' ? 'Без сети' : 'Анкета без ИИ'}</span>}
+        <div className="interview-progress">
+          <span>Факты {progress} из {total}</span>
+          <div aria-hidden="true">{Array.from({ length: total }, (_, i) => <i key={i} data-active={i < progress} />)}</div>
+        </div>
+      </header>
+
+      <div className="interview-log" role="log" aria-label="История диалога" ref={log}>
+        {messages.map(({ role, content }, i) => (
+          <div className="interview-message" key={i} data-role={role}>
+            {role === 'assistant' && <BrandMark />}
+            <p><span className="sr-only">{role === 'user' ? 'Вы. ' : productName + '. '}</span>{content}</p>
           </div>
         ))}
-        {pending && <p className="muted" role="status">Готовим следующий вопрос…</p>}
+        {pending && <p className="interview-wait"><BrandMark />Готовим следующий вопрос…</p>}
       </div>
-      {error && <InlineNotice error>{error} Можно продолжить в карточке процесса.</InlineNotice>}
-      <form className="chat-compose" onSubmit={send}>
-        <label className="sr-only" htmlFor="chat-message">Ваше сообщение</label>
-        <input id="chat-message" name="message" maxLength={1000} placeholder="Ваше сообщение…" required />
-        <button type="submit" className="button button-primary icon-button" disabled={pending || rateLimited} aria-label="Отправить сообщение"><SendHorizontal size={19} aria-hidden="true" /></button>
-      </form>
-      <button className="chat-open-facts" type="button" onClick={onOpenFacts}>К фактам <ArrowRight size={16} aria-hidden="true" /></button>
+      {error && <InlineNotice error>{error} Можно продолжить в анкете.</InlineNotice>}
+
+      {(local || opening) && !pending && <div className="interview-guide">
+        {hasProcess && <p className="interview-process">{demo && 'Демопроект · '}{draft.process}</p>}
+        {answered.length > 0 && <dl className="interview-summary">
+          {answered.map(({ key, label, unit }) => (
+            <div key={key}><dt>{label}</dt><dd>{draft[key]?.toLocaleString('ru-RU', { maximumFractionDigits: 10 })} {unit}</dd></div>
+          ))}
+        </dl>}
+        <p className="interview-question" aria-live="polite">{question}</p>
+        {!hasProcess && opening && <p className="interview-hint">Опишите задачу своими словами или выберите пример.</p>}
+      </div>}
+
+      {!(complete && local) && <form className="interview-form" onSubmit={send}>
+        {(!hasProcess && (opening || local) || next) && <div className="interview-suggestions" role="group" aria-label="Быстрые ответы">
+          {next ? quickAnswers[next.key].map(value =>
+            <button type="button" key={value} onClick={event => answer(String(value), event.currentTarget.form)} disabled={blocked}>{value.toLocaleString('ru-RU')}</button>
+          ) : starters.map(text =>
+            <button type="button" key={text} onClick={event => answer(text, event.currentTarget.form)} disabled={blocked}>{text}</button>
+          )}
+        </div>}
+        <div className="interview-composer">
+          <label htmlFor="chat-message" className="sr-only">{next?.label ?? 'Ваше сообщение'}</label>
+          {next ? <>
+            <input id="chat-message" name="message" type="number" placeholder="Введите число"
+              min={0} max={next.max} step={next.step} inputMode={next.step === 1 ? 'numeric' : 'decimal'} required />
+            <span>{next.unit}</span>
+          </> : <textarea id="chat-message" rows={2} name="message" maxLength={hasProcess ? 1000 : 300} required
+            placeholder={hasProcess ? 'Ваше сообщение…' : 'Например, вручную переношу заявки в CRM'}
+            onKeyDown={event => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }} />}
+          <button type="submit" className="interview-send" disabled={blocked} aria-label="Отправить сообщение"><ArrowUp size={23} aria-hidden="true" /></button>
+        </div>
+      </form>}
+      <button type="button" className="interview-check" data-complete={complete} onClick={onOpenFacts}>
+        Проверить данные <ArrowRight size={19} aria-hidden="true" />
+      </button>
     </section>
   );
 }

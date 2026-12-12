@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, ChartNoAxesColumnIncreasing } from 'lucide-react';
 import { DEMO_INPUT, type AnalysisResult } from '@/shared/contracts';
 import { errorMessage, requestAnalysis } from '@/lib/client/api';
 import { demoVolumes, integer, recommendationTitles, rubles, strategyTitles } from '@/lib/client/diagnostic';
+import './landing-example.css';
 
 type ExampleResponse = {
   volume: number;
@@ -15,6 +16,40 @@ type ExampleResponse = {
 };
 
 const choices = ['baseline', 'automation', 'ai'] as const;
+
+function Comparison({ result }: { result: AnalysisResult }) {
+  const variants = choices.flatMap(strategy => result.variants.filter(item => item.strategy === strategy));
+  // The API supplies the signed annual effects. Both sides of zero share a single scale.
+  const values = variants.map(item => item.base.netYear);
+  const low = Math.min(0, ...values);
+  const span = Math.max(0, ...values) - low || 1;
+  const zero = -low / span * 100;
+
+  return (
+    <dl className="rosa-demo-bars">
+      {variants.map(({ strategy, base }) => {
+        const value = base.netYear;
+        const leader = strategy === result.recommendation;
+        return (
+          <div className="rosa-demo-row" key={strategy} data-leader={leader}>
+            <dt>{strategyTitles[strategy]}</dt>
+            <dd>
+              <span>{value > 0 && '+'}{rubles.format(value)}</span>
+              <div className="rosa-demo-track" aria-hidden="true">
+                <i className="rosa-demo-zero" style={{ left: `${zero}%` }} />
+                <i className="rosa-demo-fill" style={{
+                  left: `${(Math.min(0, value) - low) / span * 100}%`,
+                  width: `${Math.abs(value) / span * 100}%`,
+                  transformOrigin: value < 0 ? 'right' : 'left',
+                }} />
+              </div>
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
 
 export function LandingExample() {
   const section = useRef<HTMLElement>(null);
@@ -32,7 +67,7 @@ export function LandingExample() {
       if (!entry.isIntersecting) return;
       setVisible(true);
       observer.disconnect();
-    }, { rootMargin: '180px 0px' });
+    }, { threshold: 0.12 });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -50,51 +85,56 @@ export function LandingExample() {
     return () => controller.abort();
   }, [visible, volume, attempt]);
 
-  const variants = choices.flatMap(strategy => result?.variants.filter(variant => variant.strategy === strategy) ?? []);
-
   return (
-    <section className="landing-example" id="example" ref={section}>
-      <div className="site-shell">
-        <div className="example-perspective">
-          <div className="example-board">
-            <div className="example-intro">
-              <p>Демонстрационный кейс</p>
-              <h2>Как быстрее обрабатывать заявки?</h2>
-              <p>Менеджеры разбирают входящие заявки вручную. Измените объём и сравните три подхода.</p>
-              <Link className="example-link" href={`/diagnostic?demo=1&volume=${volume}`}>Открыть демо-кейс <ArrowUpRight size={17} aria-hidden="true" /></Link>
-            </div>
-            <div className="example-board-content">
-              <div className="example-board-head">
-                <div className="example-volume" role="group" aria-label="Заявок в месяц">
-                  <span aria-hidden="true">Заявок в месяц</span>
-                  {demoVolumes.map(item => (
-                    <button type="button" key={item} aria-pressed={item === volume} onClick={() => { setVolume(item); setVisible(true); }}>
-                      {integer.format(item)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="example-comparison" aria-busy={!current}>
-                <p className="example-chart-label">Чистый эффект за первый год</p>
-                {current?.error && <div className="example-error" role="alert">
-                  <p>{current.error}</p>
-                  <button type="button" className="text-button" onClick={() => setAttempt(value => value + 1)}>Повторить расчёт</button>
-                </div>}
-                {variants.map(variant => {
-                  const value = variant.base.netYear;
-                  return (
-                    <div className="example-row" key={variant.strategy} data-recommended={variant.strategy === result?.recommendation}>
-                      <span>{strategyTitles[variant.strategy]}</span>
-                      <strong>{rubles.format(value)}</strong>
-                    </div>
-                  );
-                })}
-                {!current && <p className="example-pending" role="status">Считаем демо-сценарий…</p>}
-              </div>
-              {result && <p className="example-result" aria-live="polite">{recommendationTitles[result.recommendation]}</p>}
+    <section className="rosa-demo" id="example" ref={section} aria-labelledby="rosa-demo-title">
+      <div className="rosa-wrap rosa-demo-layout">
+        <div className="rosa-demo-input">
+          <p className="rosa-demo-kicker">
+            <ChartNoAxesColumnIncreasing aria-hidden="true" size={22} strokeWidth={3} />
+            Демо-расчёт
+          </p>
+          <h2 id="rosa-demo-title">Что выгоднее?</h2>
+          <p className="rosa-demo-copy">
+            Менеджер тратит {DEMO_INPUT.minutesPerItem} минут на заявку, час его работы стоит {rubles.format(DEMO_INPUT.hourlyCost)}.
+            Выберите объём, чтобы сравнить ручную работу, автоматизацию и ИИ.
+          </p>
+          <div className="rosa-demo-selector" role="group" aria-labelledby="rosa-demo-volume">
+            <p id="rosa-demo-volume">Заявок в месяц</p>
+            <div className="rosa-demo-options">
+              {demoVolumes.map(item => (
+                <button type="button" key={item} aria-pressed={item === volume}
+                  onClick={() => { setVolume(item); setVisible(true); }}>
+                  {integer.format(item)}
+                </button>
+              ))}
             </div>
           </div>
         </div>
+
+        <div className="rosa-demo-output">
+          <h3>Чистый эффект за первый год</h3>
+          <div className="rosa-demo-plot" aria-busy={!current}>
+            {current?.error && (
+              <div className="rosa-demo-error" role="alert">
+                <p>{current.error}</p>
+                <button type="button" onClick={() => setAttempt(value => value + 1)}>Повторить расчёт</button>
+              </div>
+            )}
+            {result && <Comparison result={result} key={volume} />}
+            {!current && <p role="status">Считаем эффект…</p>}
+          </div>
+          <p className="rosa-demo-result" aria-live="polite" aria-atomic="true">
+            {result && <>
+              <ArrowRight size={27} aria-hidden="true" />
+              <span className="sr-only">Рекомендация при объёме {volume} заявок в месяц. </span>
+              {recommendationTitles[result.recommendation]}
+            </>}
+          </p>
+        </div>
+
+        <Link className="rosa-demo-link" href={`/diagnostic?demo=1&volume=${volume}`}>
+          Открыть демо-кейс <ArrowUpRight size={22} aria-hidden="true" />
+        </Link>
       </div>
     </section>
   );

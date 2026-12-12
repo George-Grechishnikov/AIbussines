@@ -1,1 +1,1 @@
-export const productName = 'Расса ai';
+export const productName = 'Роса';

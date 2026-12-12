@@ -1,0 +1,5 @@
+<svg viewBox="0 0 46 42" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#233cff" stroke-width="3.5">
+<g transform="rotate(32 23 21)">
+<ellipse id="petal" cx="12" cy="21" rx="8.1" ry="17.4"/>
+<use href="#petal" x="7.3"/><use href="#petal" x="14.6"/><use href="#petal" x="22"/>
+</g></svg>
