@@ -2,6 +2,8 @@
 
 Серверная часть MVP на Next.js App Router. Ветка `feat/backend`. Без БД и регистрации.
 
+Общий документ команды: [INTEGRATION.md в main](https://github.com/George-Grechishnikov/AIbussines/blob/main/INTEGRATION.md). В нём — актуальные границы модулей, помощь frontend и Core, порядок подключения и журнал изменений. Локальная копия — [INTEGRATION.md](./INTEGRATION.md).
+
 ## Локальный запуск
 
 Рекомендуется Node.js 24 (`.nvmrc`) и npm. Используется один `package-lock.json`.

@@ -52,6 +52,8 @@ POST `https://ai.api.cloud.yandex.net/v1/chat/completions`, Authorization: Api-K
 - При установке пришлось поднять @types/node до 22 для Vitest 5 и выбрать ESLint 9 для совместимости peer dependencies плагинов Next. Не устанавливать всё заново через create-next-app.
 - Конфигурация использует обычный `next build` / `next start`, server-only, no-store. В deploy/nginx.conf.example подготовлен шаблон прокси, реального развёртывания нет.
 - Добавлены docs/api-examples.http для frontend и GitHub Actions workflow проверки сборки, тестов и production HTTP smoke без секретов. Статус фактического запуска Actions проверять на GitHub, не путать с локальными проверками.
+- GitHub Actions №1 для 78e35ce завершился успешно: npm ci, lint, TypeScript, тесты, production build и HTTP smoke прошли на ubuntu-latest / Node 24. https://github.com/George-Grechishnikov/AIbussines/actions/runs/48957169466
+- По просьбе пользователя создан общий живой INTEGRATION.md в main и его копия в feat/backend: как backend помогает frontend/Core, таблица готовности, payload/ошибки, поэтапная интеграция и журнал для участников. Каноническая версия: https://github.com/George-Grechishnikov/AIbussines/blob/main/INTEGRATION.md . Дополнять по фактически проверенным изменениям.
 
 ## Перенос Git-ветки
 Рядом с архивом будет `AI-Vector-Backend.bundle`. Он содержит локальную ветку и историю без node_modules и секретов. На другом компьютере:
