@@ -1,6 +1,6 @@
 # Серверный контракт маркетплейса «Росы»
 
-API v1 для подключения к маркетплейсу. Маршруты маркетплейса используют GitHub-сессию с cookie `rosa_marketplace_session`. Кабинет компании на `/auth` использует собственную сессию. Типы ответов и тел запросов лежат в `src/shared/marketplace.ts`, исходные параметры Core в `src/shared/contracts.ts` и `src/shared/matching.ts`.
+API v1 для подключения к маркетплейсу. Маршруты маркетплейса используют GitHub-сессию с cookie `rosa_marketplace_session`. Кабинет компании на `/entrepreneur` использует собственную сессию. Типы ответов и тел запросов лежат в `src/shared/marketplace.ts`, исходные параметры Core в `src/shared/contracts.ts` и `src/shared/matching.ts`.
 
 ## Запуск
 
@@ -19,7 +19,7 @@ API v1 для подключения к маркетплейсу. Маршрут
 | GET | `/api/auth/session` | `{ user: { id, githubLogin, moderator } }` или `{ user: null }` |
 | DELETE | `/api/auth/session` | Отозвать текущую сессию, ответ 204 |
 
-При входе опциональный `returnTo` принимает `/developer` или `/entrepreneur`. Кабинет разработчика использует `/api/auth/github?returnTo=/developer`. После проверки OAuth state отмена или ошибка обмена кода возвращает пользователя на экран входа. Для кабинета предпринимателя зарезервирован `/entrepreneur`. По умолчанию используется `/api/auth/session`.
+При входе опциональный `returnTo` принимает `/developer` или `/entrepreneur`. Кабинет разработчика использует `/api/auth/github?returnTo=/developer`. После проверки OAuth state отмена или ошибка обмена кода возвращает пользователя на экран входа. Кабинет предпринимателя на `/entrepreneur` использует вход по почте. По умолчанию используется `/api/auth/session`.
 
 Вход использует OAuth state и PKCE. Токен GitHub нужен только для запроса профиля на стороне сервера. Сама сессия живёт семь дней, хранится в HttpOnly cookie и завершается по DELETE. Запросы изменения состояния принимаются с заголовком `Origin`, совпадающим с `ROSA_APP_ORIGIN`. Браузер выставляет этот заголовок при same-origin запросах. Для curl укажите его явно. Для JSON-запросов нужен `Content-Type: application/json`. OAuth callback обрабатывается отдельно.
 

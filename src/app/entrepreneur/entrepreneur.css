@@ -1,0 +1,37 @@
+.workspace-shell.cabinet {display:block;--logo-size:32px;min-height:100svh;background:radial-gradient(ellipse at 85% 0,var(--accent),transparent 58%),var(--color-canvas)}
+.cabinet :is(.cab-head,.cab-row,.cab-tabs,.cab-head a,.cab-head button,.cab-tabs button){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.cabinet .cab-head {max-width:1280px;margin:auto;padding:24px 4vw;gap:20px}
+.cab-head a:first-child{margin-right:auto}
+.cab-body{width:min(1120px,92%);min-width:0;margin:4vh auto 0;padding-bottom:72px;overflow-wrap:anywhere}
+.cabinet h1{font-size:clamp(32px,4vw,48px);font-weight:620;letter-spacing:-.04em;line-height:1.15;margin:10px 0}
+.cabinet h2,.cabinet h3{font-size:22px;font-weight:620;letter-spacing:-.02em}
+.cabinet p,.cabinet small,.cab-process span{color:var(--color-muted);line-height:1.5;margin:12px 0}
+.cabinet small{font-size:14px}
+.cab-card{min-width:0;padding:clamp(18px,3vw,34px);border:1px solid var(--color-line);background:var(--paper);border-radius:24px;box-shadow:0 12px 44px #17257a08}
+.cab-login,.cab-narrow{max-width:510px;margin:5vh auto}
+.cab-login small,.cab-link,.cab-member button{color:var(--accent-text);font-weight:600}
+.cab-link{margin-top:22px}
+.cab-form,.cab-form label,.cab-grid,.cab-process{display:grid;gap:16px}
+.cab-form{margin-top:20px}
+.cab-form label{gap:7px;font-size:15px}
+.cabinet input,.cabinet select{max-width:100%;min-width:0;padding:12px 15px;border:1px solid var(--color-line);background:var(--paper);border-radius:12px;color:inherit}
+.cabinet .button{border-radius:12px;justify-content:center}
+.cab-grid{grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-items:start}
+.cab-row{justify-content:space-between;margin:12px 0}
+.cab-tabs{margin:18px 0}
+.cab-tabs button{font-size:15px;padding:9px 13px;border-radius:12px}
+.cab-tabs .button{margin-left:auto}
+.cab-process{width:100%;padding:16px;text-align:left;gap:4px;margin-top:12px;border-radius:14px}
+.cab-process span{font-size:14px;margin:0}
+.cabinet [aria-pressed=true],.cab-process:hover,.cab-tabs button:not(.button):hover,.cab-notice{background:var(--accent);color:var(--accent-text)}
+.cab-result{color:white;background:linear-gradient(115deg,#1029ab,#2549ed 72%,#426cff);padding:24px;border-radius:18px;margin:20px 0}
+.cab-result small{color:#e2ebff}
+.cab-result strong{display:block;font-size:clamp(22px,3vw,32px)}
+.cabinet summary,.cab-member{border-top:1px solid var(--color-line);padding:18px 0;margin-top:18px}
+.cab-notice,.cab-error{border-radius:14px;padding:14px 18px}
+.cabinet .cab-error{color:var(--negative);background:var(--error-paper)}
+@media(max-width:800px){.cab-grid{grid-template-columns:1fr}.cabinet .cab-head{gap:12px;font-size:14px}.cabinet .cab-tabs{gap:4px}.cab-tabs button{padding:9px}.cab-body{margin-top:10px}.cab-tabs .button{margin-left:0}}
+@media print{.cabinet .print-hidden{display:none!important}.cab-body{width:100%;margin:0}}
+
+.cab-developer { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:44px; margin-top:14px; padding-top:10px; border-top:1px solid var(--color-line); color:var(--accent-text); font-weight:600; }
+.cab-developer:hover { text-decoration:underline; text-underline-offset:4px; }

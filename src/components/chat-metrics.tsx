@@ -52,7 +52,7 @@ export function ChatMetrics({ session, edit, close, matchProject, pending, calcu
       {rows.map(row => <div className="metric-row" key={row.strategy}>
         {strategyTitles[row.strategy]}<strong>{rubles.format(row.year)}</strong>
       </div>)}
-      <a className="button button-primary" href="/auth?save=1">Сохранить в компании</a>
+      <a className="button button-primary" href="/entrepreneur?save=1">Сохранить в компании</a>
       {!session.collectingProject && forecast && <button className="button button-outline" disabled={pending}
         onClick={matchProject}>Подобрать исполнителя</button>}
     </>}

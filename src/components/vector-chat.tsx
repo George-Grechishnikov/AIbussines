@@ -341,7 +341,7 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
     <header>
       <Brand />
       <nav>
-        <Link href="/auth">Кабинет</Link>
+        <Link href="/entrepreneur">Кабинет</Link>
         <Link className="demo-link" href="/diagnostic?demo=1">Демо-отчёт <ArrowUpRight size={16} /></Link>
         <button className="theme-toggle" aria-label={theme === 'light' ? 'Тёмная тема' : 'Светлая тема'} onClick={switchTheme}>
           {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
@@ -350,13 +350,13 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
       </nav>
     </header>
     {passport ? <section className="chat-passport">
-      <a className="button button-primary print-hidden" href="/auth?save=1">Сохранить в компании</a>
+      <a className="button button-primary print-hidden" href="/entrepreneur?save=1">Сохранить в компании</a>
       <ProjectPassport data={passport} error={null} pending={false} retry={openPassport} back={() => setPassport(null)}/>
     </section> : <div className={active ? 'chat-body active' : 'chat-body'} data-panel={showMetrics}>
     <section className="conversation" data-phase={voice.phase}>
       {!active ? <div className="welcome">
         <ChatVortex />
-        {session.companyName && <Link href="/auth" className="company-chip">{session.companyName}</Link>}
+        {session.companyName && <Link href="/entrepreneur" className="company-chip">{session.companyName}</Link>}
         <h1>Что хотите улучшить?</h1>
         <p>Опишите свой бизнес, и я помогу оценить пользу автоматизации</p>
       </div> : <div className="thread" aria-live="polite">
@@ -382,7 +382,7 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
           }}>Уточнить готовность</button>}
           {ready && <button className="primary-answer" onClick={calculate}>Подтвердить и рассчитать</button>}
           {session.report && !projectQuestion && <>
-            <a href="/auth?save=1" className="button button-primary">Сохранить в компании</a>
+            <a href="/entrepreneur?save=1" className="button button-primary">Сохранить в компании</a>
             {!showMetrics && <button onClick={() => { voice.stop(); setShowMetrics(true); }}>Сравнить варианты</button>}
             <button onClick={() => record(session, session.report!.result.reasons.join('\n'))}>Почему так?</button>
             <button onClick={matchProject}>Подобрать исполнителя</button>

@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
 
 export default function Overview() {
-  redirect('/auth');
+  redirect('/entrepreneur');
 }
