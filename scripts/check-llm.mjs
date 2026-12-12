@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EMPTY_DRAFT } from "../src/shared/contracts.ts";
 
 if (process.argv.includes("--help")) {
-  console.log("Start the local server with Yandex env configured, then run npm run check:llm.");
+  console.log("Start the local server with the selected provider configured, then run npm run check:llm.");
   console.log("Optional: LLM_CHECK_BASE_URL=http://127.0.0.1:3130 npm run check:llm");
   console.log("Makes one diagnostic request. Requires a real provider response: guided is not a pass.");
   process.exit(0);
@@ -10,7 +10,14 @@ if (process.argv.includes("--help")) {
 
 async function main() {
   // Fail before touching the network if this terminal is not configured for a live test.
-  if (!process.env.YANDEX_API_KEY?.trim() || !process.env.YANDEX_FOLDER_ID?.trim()) {
+  const provider = process.env.LLM_PROVIDER ?? "yandex";
+  if (provider === "gigachat") {
+    if (!process.env.GIGACHAT_AUTH_KEY?.trim()) {
+      throw new Error("NOT VERIFIED: set GIGACHAT_AUTH_KEY in .env.local and restart the server.");
+    }
+  } else if (provider !== "yandex") {
+    throw new Error("NOT VERIFIED: set LLM_PROVIDER to gigachat or yandex.");
+  } else if (!process.env.YANDEX_API_KEY?.trim() || !process.env.YANDEX_FOLDER_ID?.trim()) {
     throw new Error("NOT VERIFIED: set YANDEX_API_KEY and YANDEX_FOLDER_ID in .env.local, then restart the local server.");
   }
   if (process.env.LLM_MODE === "guided") throw new Error("NOT VERIFIED: set LLM_MODE=auto and restart the local server.");
