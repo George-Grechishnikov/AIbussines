@@ -15,7 +15,7 @@ const configSchema = z.object({
 const envelopeSchema = z.object({ choices: z.array(z.object({
   finish_reason: z.literal("stop"), message: z.object({ content: z.string().min(1).max(16000) }),
 })).min(1) });
-const outputJsonSchema = z.toJSONSchema(llmResponseSchema);
+const outputJsonSchema = z.toJSONSchema(llmResponseSchema, { io: "output" });
 
 export async function yandexCompletion(request: ChatRequest, signal?: AbortSignal) {
   if (signal?.aborted) return null;
