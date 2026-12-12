@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { Draft, Readiness } from '@/shared/contracts';
 import { demoVolumes, factFields, integer, readinessFields } from '@/lib/client/diagnostic';
+import { companyQuestion, nameAnswer } from '@/lib/client/consultation';
 import './quick-interview.css';
 
 type Fact = (typeof factFields)[number];
@@ -22,12 +23,12 @@ const readinessQuestions: Record<keyof Readiness, string> = {
   dataAccessAllowed: 'Эти данные разрешено использовать в проекте?',
 };
 const answers = [['Да', true], ['Нет', false], ['Не знаю', null]] as const;
-const total = factFields.length + 2;
+const readinessStep = factFields.length + 1;
 
 function firstMissing(draft: Draft) {
   if (!draft.process?.trim()) return 0;
   const index = factFields.findIndex(field => draft[field.key] === null);
-  return index < 0 ? total - 1 : index + 1;
+  return index < 0 ? readinessStep : index + 1;
 }
 
 // Keep partially typed decimals in the input, never in the API draft.
@@ -38,20 +39,23 @@ function parseNumber(text: string, field: Fact) {
   return value <= field.max ? value : null;
 }
 
-type Props = { draft: Draft; updateDraft: (next: Draft) => void; onReview: () => void };
+type Props = { draft: Draft; updateDraft: (next: Draft) => void; companyName?: string; onReview: (name: string) => void };
 
-export function QuickInterview({ draft, updateDraft, onReview }: Props) {
+export function QuickInterview({ draft, companyName, updateDraft, onReview }: Props) {
+  const [name, setName] = useState('');
+  const total = readinessStep + (companyName?.trim() ? 1 : 2);
   const [position, setPosition] = useState(() => firstMissing(draft));
-  const step = Math.min(position, firstMissing(draft));
+  const step = firstMissing(draft) < readinessStep ? Math.min(position, firstMissing(draft)) : position;
   const field = factFields[step - 1];
-  const ready = step === total - 1;
+  const ready = step === readinessStep;
+  const naming = step > readinessStep;
   const [raw, setRaw] = useState<string | null>(null);
   const [error, setError] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const value = field ? draft[field.key] : draft.process;
   const question = field ? questions[field.key] : null;
-  const title = ready ? 'Всё готово к запуску?' : question?.title ?? 'Что хотите упростить?';
+  const title = naming ? companyQuestion : ready ? 'Всё готово к запуску?' : question?.title ?? 'Что хотите упростить?';
 
   function go(next: number, keepTyping = false) {
     setRaw(null);
@@ -73,7 +77,12 @@ export function QuickInterview({ draft, updateDraft, onReview }: Props) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (ready) return onReview();
+    if (ready) return companyName?.trim() ? onReview(companyName.trim()) : go(step + 1);
+    if (naming) {
+      const confirmed = nameAnswer(name);
+      if (!confirmed) { setError('Укажите название компании для паспорта.'); return; }
+      return onReview(confirmed);
+    }
     if (value === null || value === '') {
       setError(field
         ? `Введите ${field.step === 1 ? 'целое число' : 'число'} от 0 до ${integer.format(field.max)}.`
@@ -92,7 +101,13 @@ export function QuickInterview({ draft, updateDraft, onReview }: Props) {
     </div>
     <div key={step} className={ready ? 'quick-stage' : 'quick-stage quick-illustrated'}>
       <h2 tabIndex={-1} ref={heading} id="quick-question">{title}</h2>
-      {ready ? <>
+      {naming ? <>
+        <div className="quick-answer">
+          <input aria-labelledby="quick-question" maxLength={120} value={name} placeholder="Например, Северный берег"
+            onChange={event => { setName(event.target.value); setError(''); }} />
+        </div>
+        {error && <p role="alert">{error}</p>}
+      </> : ready ? <>
         <p>Если сомневаетесь, оставьте «Не знаю».</p>
         <div className="quick-checks">
           {readinessFields.map(({ key }) => <fieldset key={key}>
@@ -127,7 +142,7 @@ export function QuickInterview({ draft, updateDraft, onReview }: Props) {
       {step > 0 && <button className="quick-back" type="button" onClick={() => go(step - 1)}>
         <ArrowLeft size={17} aria-hidden="true" />Назад
       </button>}
-      <button className="quick-next" type="submit">{ready ? 'Проверить данные' : 'Далее'}<ArrowRight size={19} aria-hidden="true" /></button>
+      <button className="quick-next" type="submit">{step === total - 1 ? 'Проверить данные' : 'Далее'}<ArrowRight size={19} aria-hidden="true" /></button>
     </div>
   </form>;
 }

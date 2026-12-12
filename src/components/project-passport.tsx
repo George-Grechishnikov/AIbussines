@@ -1,10 +1,29 @@
 import { ArrowLeft, FileText, ListChecks, Printer } from 'lucide-react';
 import type { PassportResponse } from '@/shared/contracts';
-import { rubles } from '@/lib/client/diagnostic';
+import { decimal, integer, recommendationTitles, rubles, type Report, type WizardSession } from '@/lib/client/diagnostic';
 import { InlineNotice } from './process-form';
 import { formats } from '@/shared/matching';
 
-export function ProjectPassport({ data, error, pending, retry, back }: {
+function Brief({ session, report }: { session?: Pick<WizardSession, 'companyName' | 'context' | 'objective'>; report: Report }) {
+  const { input, result } = report;
+  return <section className="passport-brief">
+    {session?.companyName && <><h3>Компания</h3><p>{session.companyName}</p></>}
+    {session?.context && <><h3>Компания и текущая проблема</h3><p>{session.context}</p></>}
+    {session?.objective && <><h3>Цель проекта</h3><p>{session.objective}</p></>}
+    <h3>Исходные данные</h3>
+    <dl>{[
+      ['Операций в месяц', integer.format(input.monthlyVolume)],
+      ['На одну операцию', decimal.format(input.minutesPerItem) + ' мин'],
+      ['Стоимость часа', rubles.format(input.hourlyCost)],
+      ['Бюджет внедрения', rubles.format(input.budget)],
+      ['Готовность', integer.format(result.readinessScore) + ' из 100'],
+    ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+  </section>;
+}
+
+export function ProjectPassport({ data, error, pending, retry, back, session, report }: {
+  session?: Pick<WizardSession, 'companyName' | 'context' | 'objective'>;
+  report?: Report | null;
   data: PassportResponse | null;
   error: string | null;
   pending: boolean;
@@ -15,17 +34,30 @@ export function ProjectPassport({ data, error, pending, retry, back }: {
     <>
       <div className="passport-actions print-hidden">
         <button type="button" className="button button-outline" onClick={back}><ArrowLeft size={17} aria-hidden="true" /> К отчёту</button>
-        {data?.passport && <button type="button" className="button button-primary" onClick={() => window.print()}><Printer size={17} aria-hidden="true" /> Распечатать / сохранить PDF</button>}
+        {data && (data.passport || report) && <button type="button" className="button button-primary" onClick={() => window.print()}><Printer size={17} aria-hidden="true" /> Распечатать / сохранить PDF</button>}
       </div>
       {pending && <section className="panel panel-body" role="status">Готовим рекомендации…</section>}
       {error && <div className="passport-error"><InlineNotice error>{error}</InlineNotice><button type="button" className="button button-outline" onClick={retry}>Попробовать ещё раз</button></div>}
       {data && (
         <div className="passport-grid">
+          {!data.passport && report && <article className="panel passport-doc">
+            <div className="panel-head"><FileText size={21} /><div>
+              <h2>{report.input.process}</h2><p>Паспорт проекта · предварительная оценка</p>
+            </div></div>
+            <div className="panel-body">
+              <strong>{recommendationTitles[report.result.recommendation]}</strong>
+              <Brief session={session} report={report} />
+              <h3>Решение о пилоте</h3>
+              <p>Пока внедрение не рекомендовано. Смету и целевые показатели можно подготовить после повторного расчёта.</p>
+            </div>
+          </article>}
           {data.passport && <article className="panel passport-doc">
             <div className="panel-head"><div className="panel-icon"><FileText size={21} aria-hidden="true" /></div><div>
               <h2>{data.passport.title}</h2><p>Черновик технического задания</p>
             </div></div>
             <div className="panel-body">
+              {report && <Brief session={session} report={report} />}
+              <h3>План пилота</h3>
               <p>{data.passport.goal}</p>
               <p className="passport-budget">Оценка бюджета <strong>{rubles.format(data.passport.estimatedBudget)}</strong></p>
               <h3>Требования</h3><ul>{data.passport.requirements.map((item, index) => <li key={index}>{item}</li>)}</ul>

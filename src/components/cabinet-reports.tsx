@@ -38,7 +38,7 @@ export function CabinetReports({ company, savedId }: {company:Company; savedId?:
     catch { setError('Не удалось подготовить паспорт. Повторите попытку.'); }
     finally { setPending(false); }
   }
-  if (passport || pending || error) return <ProjectPassport data={passport} pending={pending} error={error}
+  if (passport || pending || error) return <ProjectPassport session={{ companyName: company.name }} report={current} data={passport} pending={pending} error={error}
     back={() => {setError(''); setPassport(null);}} retry={showPassport}/>;
   return <div className="cab-grid">
     <section className="cab-card">

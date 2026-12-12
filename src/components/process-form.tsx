@@ -1,11 +1,10 @@
 import { useEffect, useRef, type FormEvent, type ReactNode } from 'react';
-import { ArrowRight, ArrowUp, ClipboardList, SlidersHorizontal } from 'lucide-react';
-import type { ChatMessage, Draft } from '@/shared/contracts';
-import { DIAGNOSTIC_FIELDS, READINESS_OPTIONS } from '@/shared/diagnostic-fields';
+import { ArrowRight, ArrowUp, SlidersHorizontal } from 'lucide-react';
+import { starting, startChoices } from '@/lib/client/consultation';
+import { asksName, reviewReady, asksGoal, history, promptFor, skip } from '@/lib/client/brief';
+import { nextStep } from '@/lib/client/interview';
 import { productName } from '@/lib/brand';
-import { defaultAssumptions, factFields, guidedQuestion, moneyLimit, readinessFields, strategyTitles, type WizardSession } from '@/lib/client/diagnostic';
-import type { ProjectProfile } from '@/shared/matching';
-import { ProjectRequirements } from './project-requirements';
+import { defaultAssumptions, factFields, moneyLimit, strategyTitles, type WizardSession } from '@/lib/client/diagnostic';
 import { BrandMark } from './brand';
 import './interview-chat.css';
 
@@ -13,40 +12,27 @@ export function InlineNotice({ children, error = false }: { children: ReactNode;
   return <div className={error ? 'notice notice-error' : 'notice'} role={error ? 'alert' : 'status'}>{children}</div>;
 }
 
-const starters = ['Обработка заявок', 'Проверка документов', 'Подготовка отчётов'];
-const quickAnswers = {
-  monthlyVolume: [100, 500, 1000, 2000],
-  minutesPerItem: [5, 10, 15, 30],
-  hourlyCost: [500, 750, 1000, 1500],
-  budget: [0, 50000, 100000, 250000],
-};
-
-export function ChatPanel({ messages, mode, pending, rateLimited, error, onSend, onOpenFacts, demo, draft, updateDraft }: {
-  messages: ChatMessage[];
-  mode: WizardSession['mode'];
+export function ChatPanel({ session, pending, rateLimited, error, onSend, onOpenFacts, onTest }: {
+  session: WizardSession;
   pending: boolean;
   rateLimited: boolean;
   error: string | null;
-  demo: boolean;
-  draft: Draft;
-  updateDraft: (next: Draft) => void;
   onSend: (content: string) => void;
   onOpenFacts: () => void;
+  onTest: () => void;
 }) {
   const log = useRef<HTMLDivElement>(null);
-  const local = mode === 'guided' || mode === 'offline';
-  const blocked = pending || (!local && rateLimited);
-  const hasProcess = Boolean(draft.process?.trim());
-  const answered = factFields.filter(({ key }) => draft[key] !== null);
-  const progress = answered.length + Number(hasProcess);
+  const { mode, draft } = session;
+  const messages = history(session);
+  const blocked = pending || rateLimited;
+  const step = nextStep(session);
+  const progress = factFields.filter(({key}) => draft[key] !== null).length + Number(!!draft.process);
   const total = factFields.length + 1;
-  const complete = progress === total;
-  const next = local && hasProcess ? factFields.find(({ key }) => draft[key] === null) : undefined;
-  const opening = !messages.length && !pending;
-  const question = !hasProcess ? 'Какой процесс хотите улучшить?'
-    : next ? next.question
-    : complete ? 'Проверьте готовность к внедрению и подтвердите данные.'
-    : 'Расскажите, сколько времени и денег уходит на этот процесс.';
+  const complete = reviewReady(session);
+  const choices = starting(session) ? startChoices : asksGoal(session) ? [skip] : step.choices;
+  const current = promptFor(session);
+  const showPrompt = !pending && !complete && (!session.report || asksName(session)) && (!!draft.process || !!session.context)
+    && !messages.at(-1)?.content.endsWith(current);
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
@@ -55,9 +41,7 @@ export function ChatPanel({ messages, mode, pending, rateLimited, error, onSend,
   function answer(value: string, form: HTMLFormElement | null) {
     if (blocked || !value) return;
     form?.reset();
-    if (!local) onSend(value);
-    else if (!hasProcess) updateDraft({ ...draft, process: value });
-    else if (next) updateDraft({ ...draft, [next.key]: Number(value) });
+    onSend(value);
   }
 
   function send(event: FormEvent<HTMLFormElement>) {
@@ -85,126 +69,37 @@ export function ChatPanel({ messages, mode, pending, rateLimited, error, onSend,
             <p><span className="sr-only">{role === 'user' ? 'Вы. ' : productName + '. '}</span>{content}</p>
           </div>
         ))}
+        {showPrompt && <div className="interview-message" data-role="assistant"><BrandMark /><p>{current}</p></div>}
         {pending && <p className="interview-wait"><BrandMark />Готовим следующий вопрос…</p>}
       </div>
       {error && <InlineNotice error>{error} Можно продолжить в анкете.</InlineNotice>}
 
-      {(local || opening) && !pending && <div className="interview-guide">
-        {hasProcess && <p className="interview-process">{demo && 'Демопроект · '}{draft.process}</p>}
-        {answered.length > 0 && <dl className="interview-summary">
-          {answered.map(({ key, label, unit }) => (
-            <div key={key}><dt>{label}</dt><dd>{draft[key]?.toLocaleString('ru-RU', { maximumFractionDigits: 10 })} {unit}</dd></div>
-          ))}
-        </dl>}
-        <p className="interview-question" aria-live="polite">{question}</p>
-        {!hasProcess && opening && <p className="interview-hint">Опишите задачу своими словами или выберите пример.</p>}
-      </div>}
-
-      {!(complete && local) && <form className="interview-form" onSubmit={send}>
-        {(!hasProcess && (opening || local) || next) && <div className="interview-suggestions" role="group" aria-label="Быстрые ответы">
-          {next ? quickAnswers[next.key].map(value =>
-            <button type="button" key={value} onClick={event => answer(String(value), event.currentTarget.form)} disabled={blocked}>{value.toLocaleString('ru-RU')}</button>
-          ) : starters.map(text =>
-            <button type="button" key={text} onClick={event => answer(text, event.currentTarget.form)} disabled={blocked}>{text}</button>
-          )}
-        </div>}
+      <form className="interview-form" onSubmit={send}>
+        <div className="interview-suggestions" role="group" aria-label="Быстрые ответы">
+          {!complete && !starting(session) && !asksName(session) && <button type="button" className="test-link" onClick={onTest} disabled={pending}>Пройти тест</button>}
+          {choices.map(value => <button type="button" key={value} className={value === startChoices[0] ? "test-link" : undefined} onClick={event => answer(value, event.currentTarget.form)} disabled={blocked}>{value}</button>)}
+        </div>
         <div className="interview-composer">
-          <label htmlFor="chat-message" className="sr-only">{next?.label ?? 'Ваше сообщение'}</label>
-          {next ? <>
-            <input id="chat-message" name="message" type="number" placeholder="Введите число"
-              min={0} max={next.max} step={next.step} inputMode={next.step === 1 ? 'numeric' : 'decimal'} required />
-            <span>{next.unit}</span>
-          </> : <textarea id="chat-message" rows={2} name="message" maxLength={hasProcess ? 1000 : 300} required
-            placeholder={hasProcess ? 'Ваше сообщение…' : 'Например, вручную переношу заявки в CRM'}
+          <label htmlFor="chat-message" className="sr-only">Ваше сообщение</label>
+          <textarea id="chat-message" rows={2} name="message" maxLength={4000} required
+            placeholder={asksName(session) ? 'Название компании' : session.report || complete ? 'Что хотите уточнить у Росы?' : draft.process ? 'Ваш ответ…' : 'Например, у нас отель. Администраторы вручную переносят заявки в таблицу…'}
             onKeyDown={event => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 event.currentTarget.form?.requestSubmit();
               }
-            }} />}
+            }} />
           <button type="submit" className="interview-send" disabled={blocked} aria-label="Отправить сообщение"><ArrowUp size={23} aria-hidden="true" /></button>
         </div>
-      </form>}
+      </form>
       <button type="button" className="interview-check" data-complete={complete} onClick={onOpenFacts}>
-        Проверить данные <ArrowRight size={19} aria-hidden="true" />
+        {complete ? 'Открыть инфографику' : 'Посмотреть инфографику'} <ArrowRight size={19} aria-hidden="true" />
       </button>
     </section>
   );
 }
 
 type Assumptions = typeof defaultAssumptions;
-
-export function ProcessForm({ draft, assumptions, missing, updateDraft, updateAssumptions, onConfirm, pending, error, mode, projectEnabled, projectDraft, enableProject, updateProject }: {
-  draft: Draft;
-  assumptions: Assumptions;
-  missing: string[];
-  updateDraft: (draft: Draft) => void;
-  updateAssumptions: (assumptions: Assumptions) => void;
-  onConfirm: () => void;
-  pending: boolean;
-  error: string | null;
-  mode: WizardSession['mode'];
-  projectEnabled: boolean;
-  projectDraft: Partial<ProjectProfile>;
-  enableProject: (enabled: boolean) => void;
-  updateProject: (project: Partial<ProjectProfile>) => void;
-}) {
-  const needsAnswer = (key: string, value: string | number | boolean | null) => missing.includes(key) && value === null;
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    onConfirm();
-  }
-
-  return (
-    <form className="panel process-panel" id="diagnostic-facts" onSubmit={submit} aria-labelledby="process-title">
-      <div className="panel-head">
-        <div className="panel-title"><ClipboardList size={20} aria-hidden="true" /><h2 id="process-title" tabIndex={-1}>Факты процесса</h2></div>
-        <span className="fact-progress">{factFields.filter(({ key }) => draft[key] !== null).length} из {factFields.length} заполнены</span>
-      </div>
-      <div className="panel-body process-body">
-        {mode === 'offline' && <InlineNotice>{guidedQuestion(draft)}</InlineNotice>}
-        <label className="field">{DIAGNOSTIC_FIELDS.process.label}
-          <input value={draft.process ?? ''} data-needs-answer={needsAnswer('process', draft.process?.trim() || null)} maxLength={300} placeholder="Например, обработка входящих заявок" required
-            onChange={event => updateDraft({ ...draft, process: event.currentTarget.value || null })} />
-        </label>
-        <div className="facts-table">
-          <div className="facts-table-header" aria-hidden="true"><span>Факт</span><span>Значение</span><span>Статус</span></div>
-          {factFields.map(({ key, label, unit, placeholder, step, max }) => (
-            <label key={key} className="fact-row">
-              <span>{label}{key !== 'monthlyVolume' && <span className="field-unit"> · {unit}</span>}</span>
-              <input type="number" inputMode={step === 1 ? 'numeric' : 'decimal'} min={0} max={max} step={step} placeholder={placeholder}
-                data-needs-answer={needsAnswer(key, draft[key])} value={draft[key] ?? ''} required
-                onChange={event => updateDraft({ ...draft, [key]: event.currentTarget.value === '' ? null : event.currentTarget.valueAsNumber })} />
-              <span className="fact-state" data-filled={draft[key] !== null} aria-hidden="true">{draft[key] === null ? 'Нужны данные' : 'Заполнено'}</span>
-            </label>
-          ))}
-        </div>
-        <fieldset className="readiness-fields">
-          <legend>Готовность к внедрению</legend>
-          {readinessFields.map(({ key, label }) => (
-            <label className="readiness-field" key={key}>
-              <span>{label}</span>
-              <select data-needs-answer={needsAnswer(`readiness.${key}`, draft.readiness[key])} value={String(draft.readiness[key])} onChange={event => {
-                const value = event.currentTarget.value;
-                updateDraft({ ...draft, readiness: { ...draft.readiness, [key]: value === 'null' ? null : value === 'true' } });
-              }}>
-                {READINESS_OPTIONS.map(option => <option key={String(option.value)} value={String(option.value)}>{option.label}</option>)}
-              </select>
-            </label>
-          ))}
-        </fieldset>
-        <ForecastFields assumptions={assumptions} updateAssumptions={updateAssumptions} />
-        <ProjectRequirements enabled={projectEnabled} value={projectDraft} enable={enableProject} change={updateProject} />
-        {error && <InlineNotice error>{error}</InlineNotice>}
-        <button type="submit" className="button button-primary button-interactive process-submit" disabled={pending}>
-          <span>{pending ? 'Готовим отчёт…' : projectEnabled ? 'Подтвердить факты и требования' : 'Подтвердить факты'}</span>
-          <span className="button-motion" aria-hidden="true"><ArrowRight size={17} /></span>
-        </button>
-      </div>
-    </form>
-  );
-}
 
 export function ForecastFields({ assumptions, updateAssumptions }: {
   assumptions: Assumptions;

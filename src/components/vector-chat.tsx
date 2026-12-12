@@ -9,14 +9,16 @@ import { useWorkspaceTheme } from './use-workspace-theme';
 import Link from 'next/link';
 import { ChatMetrics } from './chat-metrics';
 import { ProjectPassport } from './project-passport';
-import { directAnswer, nextStep, reviewText } from '@/lib/client/interview';
+import { consult, missingCompany, startChoices } from '@/lib/client/consultation';
+import { chatIntent, assistantText, introductionReply, reviewReady, asksGoal, fromDescription, history, intro, invitation, localReply, promptFor, skip } from '@/lib/client/brief';
+import { nextStep, reviewText } from '@/lib/client/interview';
 import { projectStep } from '@/lib/client/project-interview';
 import { inputSchema, projectProfileSchema } from '@/lib/client/schemas';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ArrowUpRight, AudioLines, Box, ChevronDown, FileText, Moon, Sun, Mic, Paperclip, Plus, ScanLine, Sparkles, Square, X } from 'lucide-react';
 import { errorMessage, requestAnalysis, requestChat, requestPassport } from '@/lib/client/api';
 import { EMPTY_DRAFT, type ChatMessage, type PassportResponse } from '@/shared/contracts';
-import { defaultAssumptions, guidedDraft, recommendationTitles, rubles, persistSession, restoreSession, type WizardSession } from '@/lib/client/diagnostic';
+import { defaultAssumptions, recommendationTitles, rubles, persistSession, restoreSession, type WizardSession } from '@/lib/client/diagnostic';
 
 const examples = [
   { icon: AudioLines, name: 'Обработка заявок', text: 'У нас сеть стоматологий. Администраторы пропускают входящие заявки. Как сократить потери?' },
@@ -47,18 +49,18 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
   const task = useRef<AbortController | null>(null);
   const speech = useRef<Speech | null>(null);
   const voice = useConversation(send, setNotice, busy || calculating, localSpeech, neuralVoice);
-  const active = session.messages.length > 0;
+  const active = session.messages.some(message => message.role === 'user') || !!session.draft.process;
   const step = nextStep(session);
   const projectQuestion = session.collectingProject ? projectStep(session.projectDraft) : undefined;
   const question = projectQuestion ?? step;
-  const ready = step.kind === 'review' && !session.report;
+  const ready = reviewReady(session) && !session.report;
   const [retry, setRetry] = useState<{ previous: WizardSession; content: string } | null>(null);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const saved = restoreSession();
-      if (saved && !saved.demo && (saved.messages.length || saved.companyId)) {
-        setSession(saved);
+      if (saved && !saved.demo && (saved.messages.length || saved.companyId || saved.draft.process)) {
+        setSession(saved.draft.process && !saved.messages.length ? { ...saved, messages: [ ...history(saved), { role: 'assistant', content: promptFor(saved) } ] } : saved);
         setShowMetrics(!!saved.report || matchMedia("(min-width:981px)").matches);
       }
     });
@@ -98,7 +100,7 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
     setRetry(null);
     const messages: ChatMessage[] = [...next.messages, { role: 'assistant' as const, content: question }].slice(-100);
     const updated = { ...next, messages };
-    const review = !next.report && nextStep(next).kind === 'review';
+    const review = reviewReady(next) && !next.report;
     voice.reply(review ? question + ' ' + reviewText(next.draft) + '. Для расчёта скажите «Подтверждаю расчёт».' : question);
     setSession(updated);
     persistSession(updated);
@@ -116,9 +118,8 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
     setPassport(null);
   }
 
-  function advance(next: WizardSession, intro = '') {
-    const step = nextStep(next);
-    record(next, [intro, step.question].filter(Boolean).join('\n\n'));
+  function advance(next: WizardSession) {
+    record(next, promptFor(next));
   }
 
   async function interview(next: WizardSession, signal: AbortSignal) {
@@ -131,7 +132,7 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
     if (!content || listening || busy || calculating) return;
     if (ready && /^подтверждаю расч[её]т[.!]?$/i.test(content)) return calculate();
     if (!active && matchMedia('(min-width:981px)').matches) setShowMetrics(true);
-    const messages: ChatMessage[] = [...session.messages, { role: 'user' as const, content }].slice(-99);
+    const messages: ChatMessage[] = [...history(session), { role: 'user' as const, content }].slice(-99);
     const pending = { ...session, messages };
     setRetry(null);
     setNotice('');
@@ -147,14 +148,33 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
         return;
       }
     }
-    const direct = directAnswer(session, content);
+    const intent = projectQuestion ? undefined : chatIntent(session, content);
+    if (intent) {
+      const controller = new AbortController();
+      task.current = controller;
+      setText('');
+      setBusy(true);
+      setSession(pending);
+      try {
+        const answer = await consult(session, content, intent, controller.signal);
+        if (!controller.signal.aborted) {
+          const updated: WizardSession = {
+            ...pending, mode: answer ? 'llm' : 'offline',
+            ...(intent === 'answer' ? {} : { introduction: intent, skipObjective: intent === 'skip' }),
+          };
+          record(updated, assistantText(updated, answer, intent === 'answer'));
+        }
+      } finally { if (!controller.signal.aborted) setBusy(false); }
+      return;
+    }
+    const direct = localReply(session, content);
     const explanation = /зачем|почему|для чего|как (узнать|посчитать|оценить)/i.test(content);
     const localQuestion = !session.report && step.kind === 'number' && session.mode === 'llm'
       && provider.startsWith('Ollama') && (explanation || content === 'Перейдём к цифрам');
     if (!projectQuestion && (direct || localQuestion)) {
       setText('');
       const next = { ...pending, ...direct, discovery: false };
-      if (session.mode === 'llm' && provider.startsWith('Ollama')) {
+      if (!direct && session.mode === 'llm' && provider.startsWith('Ollama')) {
         const controller = new AbortController();
         task.current = controller;
         setBusy(true);
@@ -168,7 +188,7 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
   }
 
   async function askModel(previous: WizardSession, content: string) {
-    const messages: ChatMessage[] = [...previous.messages, { role: 'user' as const, content }].slice(-99);
+    const messages: ChatMessage[] = [...history(previous), { role: 'user' as const, content }].slice(-99);
     const pending = { ...previous, messages };
     setRetry(null);
     setNotice('');
@@ -186,11 +206,12 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
         fallback(previous, pending, content, 'guided');
         return;
       }
-      const changed = JSON.stringify(response.draft) !== JSON.stringify(previous.draft);
+      const parsed = projectQuestion ? { draft: response.draft } : fromDescription(previous, content, response.draft);
+      const changed = JSON.stringify(parsed.draft) !== JSON.stringify(previous.draft);
       const projectDraft = response.projectDraft ?? previous.projectDraft;
       const next = {
-        ...pending, draft: response.draft, mode: response.mode, missing: response.missing, projectDraft,
-        projectEnabled: Boolean(response.project), report: changed ? null : previous.report,
+        ...pending, ...parsed, mode: response.mode, missing: response.missing, projectDraft,
+        projectEnabled: Boolean(response.project), simulation: changed ? null : previous.simulation, report: changed ? null : previous.report,
       };
       if (projectQuestion && !changed) {
         const remaining = projectStep(projectDraft);
@@ -198,14 +219,9 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
           report: next.report ? { ...next.report, project: response.project } : null },
           remaining?.question ?? 'Требования собраны. Откройте паспорт проекта.');
       } else {
-        const current = nextStep(next);
         const updated = { ...next, collectingProject: false, discovery: false };
         if (next.report) record(updated, next.report.result.reasons.join('\n'));
-        else if (provider.startsWith('Ollama') && current.kind !== 'review') {
-          await interview(updated, controller.signal);
-        } else if (current.kind === 'number' && response.missing[0] === current.fact.key && response.reply.includes('?')) {
-          record(updated, response.reply);
-        } else if (current.kind === 'process') record(updated, response.reply);
+        else if (!previous.draft.process) record(updated, introductionReply(updated, response.reply));
         else advance(updated);
       }
     } catch {
@@ -216,10 +232,10 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
   }
 
   function fallback(previous: WizardSession, pending: WizardSession, content: string, mode: 'guided' | 'offline') {
-    const draft = guidedDraft(pending.draft, pending.draft, content);
-    const next = { ...pending, mode, draft, discovery: false };
+    const parsed = fromDescription(previous, content);
+    const next = { ...pending, mode, ...parsed, discovery: false, report: null, simulation: null };
     if (projectQuestion) record(next, projectQuestion.question);
-    else if (pending.report) record(next, pending.report.result.reasons.join('\n'));
+    else if (pending.report) record(pending, pending.report.result.reasons.join('\n'));
     else advance(next);
     setRetry({ previous, content });
     setNotice('ИИ не обработал сообщение. Продолжайте по шагам или повторите запрос.');
@@ -228,7 +244,7 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
   async function calculate() {
     setRetry(null);
     const parsed = inputSchema.safeParse({ ...session.draft, ...session.assumptions });
-    if (!parsed.success || busy || calculating || step.kind !== 'review') return;
+    if (!parsed.success || busy || calculating || !ready) return;
     const controller = new AbortController();
     task.current = controller;
     setCalculating(true);
@@ -263,11 +279,12 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
   async function openPassport() {
     voice.stop();
     if (!session.report) return;
+    if (missingCompany(session)) { advance(session); return; }
     const controller = new AbortController();
     task.current = controller;
     setCalculating(true);
     try {
-      const { input, project } = session.report;
+      const { input, project } = session.simulation ?? session.report;
       const data = await requestPassport({ input, project }, controller.signal);
       if (!controller.signal.aborted) setPassport(data);
     } catch (error) {
@@ -351,26 +368,30 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
     </header>
     {passport ? <section className="chat-passport">
       <a className="button button-primary print-hidden" href="/entrepreneur?save=1">Сохранить в компании</a>
-      <ProjectPassport data={passport} error={null} pending={false} retry={openPassport} back={() => setPassport(null)}/>
+      <ProjectPassport session={session} report={session.simulation ?? session.report} data={passport} error={null} pending={false} retry={openPassport} back={() => setPassport(null)}/>
     </section> : <div className={active ? 'chat-body active' : 'chat-body'} data-panel={showMetrics}>
     <section className="conversation" data-phase={voice.phase}>
       {!active ? <div className="welcome">
         <ChatVortex />
         {session.companyName && <Link href="/entrepreneur" className="company-chip">{session.companyName}</Link>}
-        <h1>Что хотите улучшить?</h1>
-        <p>Опишите свой бизнес, и я помогу оценить пользу автоматизации</p>
+        <h1>{intro}</h1>
+        <p role="status">{invitation}</p>
+        <div className="intro-actions">{startChoices.map((choice, index) =>
+          <button key={choice} type="button" className={index ? 'button button-outline' : 'button button-primary'}
+            onClick={() => void send(choice)} disabled={listening || busy}>{choice}</button>)}</div>
       </div> : <div className="thread" aria-live="polite">
         {session.messages.map((message, index) => <div className={message.role} key={index}>
           {message.role === 'assistant' && <BrandMark />}<span>{message.content}</span>
         </div>)}
         {busy && <div className="assistant"><BrandMark />Изучаю задачу…</div>}
         {ready && !busy && <div className="review-facts">
-          <strong>Исходные данные</strong>{reviewText(session.draft)}
+          <strong>Исходные данные</strong>{session.companyName && session.companyName + '\n'}{reviewText(session.draft)}
           <small>Прогнозные ставки взяты из демо-кейса. Проверьте их в показателях.</small>
         </div>}
         {active && !busy && !calculating && !listening && <div className="answers">
           {session.discovery && <button onClick={() => void send('Перейдём к цифрам')}>Перейти к цифрам</button>}
-          {!session.discovery && question.choices.map(choice => <button key={choice} onClick={() => {
+          {asksGoal(session) && <button onClick={() => void send(skip)}>{skip}</button>}
+          {!asksGoal(session) && !session.discovery && question.choices.map(choice => <button key={choice} onClick={() => {
             if (projectQuestion?.key === 'target') {
               setText(choice + ' ');
               field.current?.focus();
@@ -384,7 +405,7 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
           {session.report && !projectQuestion && <>
             <a href="/entrepreneur?save=1" className="button button-primary">Сохранить в компании</a>
             {!showMetrics && <button onClick={() => { voice.stop(); setShowMetrics(true); }}>Сравнить варианты</button>}
-            <button onClick={() => record(session, session.report!.result.reasons.join('\n'))}>Почему так?</button>
+            <button onClick={() => void send('Почему вы рекомендуете этот вариант?')}>Почему так?</button>
             <button onClick={matchProject}>Подобрать исполнителя</button>
             <button onClick={openPassport}>Открыть паспорт</button>
           </>}
@@ -394,7 +415,7 @@ export function VectorChat({ provider, localSpeech = false, neuralVoice = false 
         <div ref={end} />
       </div>}
       {active && !busy && !listening && <div className="continue">
-        <span>{calculating ? 'Готовлю результат…' : session.report ? 'Расчёт готов' : 'Диагностика'}</span>
+        <a href={session.report ? '/diagnostic' : '/diagnostic?review=1'}>{session.report ? 'Сравнение' : 'Все данные'} ↗</a>
         <button onClick={() => { if (matchMedia("(max-width:980px)").matches) voice.stop(); setShowMetrics(!showMetrics); }}>{showMetrics ? 'Скрыть показатели' : 'Показатели'} <ArrowUpRight size={16} /></button>
       </div>}
       {voice.active && <div className="voice-bar">

@@ -32,7 +32,7 @@ async function main() {
 
   const response = await fetch(new URL("/api/chat", base), {
     method: "POST", headers: { "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(provider === "ollama" && process.env.NEXT_PUBLIC_OLLAMA_CPU === "1" ? 130_000 : 15_000),
     body: JSON.stringify({
       messages: [{ role: "user", content: "Процесс: обработка входящих заявок. Объём — 1000 заявок в месяц. Время, стоимость часа и бюджет пока неизвестны. Условия готовности пока не уточнял." }],
       draft: structuredClone(EMPTY_DRAFT),

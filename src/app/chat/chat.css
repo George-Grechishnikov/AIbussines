@@ -38,7 +38,8 @@
     filter: drop-shadow(0 12px 13px var(--halo));
   }
   h1 { font-size: clamp(33px,5vw,58px); line-height:1.14; font-weight:600; letter-spacing:-.055em; }
-  .welcome p { margin: 17px 0 42px; font-size: clamp(15px,2vw,18px); color: var(--color-muted); }
+  .intro-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin-bottom:24px; }
+  .welcome p { max-width: 610px; line-height: 1.5; margin: 16px auto; font-size: clamp(15px,2vw,18px); color: var(--color-muted); }
   .composer {
     position: relative;
     isolation: isolate;

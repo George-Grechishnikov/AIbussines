@@ -27,8 +27,8 @@ export function ProjectOverview({ draft, demo, hasReport, onStart, onOpenFacts, 
         {draft.minutesPerItem !== null ? (
           <><strong>{decimal.format(draft.minutesPerItem)} <small>мин</small></strong>
             <p>на одну операцию{draft.monthlyVolume !== null ? ` · ${integer.format(draft.monthlyVolume)} операций в месяц` : ''}</p></>
-        ) : <p>Трудозатраты появятся после заполнения карточки.</p>}
-        <button type="button" className="text-button" onClick={onOpenFacts}>Открыть исходные данные</button>
+        ) : <p>Трудозатраты появятся после ответов на вопросы.</p>}
+        <button type="button" className="text-button" onClick={onOpenFacts}>Открыть инфографику</button>
       </section>
       <section className="panel overview-path">
         <h2>Путь проекта</h2>

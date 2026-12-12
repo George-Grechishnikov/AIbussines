@@ -10,6 +10,12 @@ const interview = z.strictObject({
   process: z.string().trim().max(300),
   goal: z.string().trim().min(1).max(500),
 });
+const consultation = z.strictObject({
+  intent: z.enum(['meet', 'skip', 'answer']),
+  context: z.string().max(3000),
+  companyName: z.string().trim().min(1).max(120).optional(),
+  messages: chatRequestSchema.shape.messages.min(1).max(5),
+});
 const response = z.object({
   message: z.object({ content: z.string().trim().min(10).max(250) }),
   done_reason: z.literal("stop").optional(),
@@ -45,7 +51,53 @@ export async function POST(request: Request) {
     const model = process.env.OLLAMA_MODEL?.trim() || "qwen2.5:1.5b";
     if (!/^[\w.-]+(?:\/[\w.-]+)?(?::[\w.-]+)?$/.test(model) || /cloud/i.test(model)) return fallback();
     limit(request);
-    const { messages, process: topic, goal } = await parseRequest(request, interview);
+    const input = await parseRequest(request, z.union([interview, consultation]));
+    if ('intent' in input) {
+      const { intent, context, messages } = input;
+      if (messages.at(-1)?.role !== 'user') return fallback();
+      const task = {
+        meet: 'Клиент согласился на знакомство. Задай только один вопрос: чем занимается его компания и какие трудности возникают в работе? Не спрашивай название.',
+        skip: 'Клиент пропустил знакомство. Задай только один вопрос: какой рабочий процесс он хочет упростить? Не спрашивай о компании.',
+        answer: 'Ответь на последний вопрос клиента по-русски в 2–4 коротких предложениях. Опирайся на факты проекта, не придумывай цифры или результаты. Если расчёт не готов, не выдавай прогноз. Не начинай опрос заново. Различай годовой эффект и разницу между вариантами. Используй в ответе не больше одного денежного показателя, если не просят сравнить суммы. Данные проекта: ' + context,
+      }[intent];
+      // Keep the first question on topic even on small local models.
+      const company = input.companyName;
+      const asksForName = intent === 'answer' && /(?:как (?:называется|называлась|зовут) (?:наш[ауей]* |мо[яюей]+ )?(?:компани|фирм|организац|отель)|какое название (?:у )?(?:нашей |моей )?компании|напомни(?:те)? название компании)/i.test(messages.at(-1)!.content);
+      const options = asksForName ? (company ? [
+        'Ваша компания — «' + company + '».',
+        'В паспорте указана компания «' + company + '».',
+      ] : ['Вы пока не указали название компании.']) : intent === 'meet' ? [
+        'Чем занимается ваша компания и что сейчас мешает работе?',
+        'Расскажите о вашем бизнесе. На каком этапе работы чаще всего возникают сложности?',
+        'Чем вы занимаетесь и какая задача отнимает у команды больше всего времени?',
+      ] : [
+        'Какой рабочий процесс вы хотите упростить?',
+        'Какую задачу вы хотите автоматизировать в первую очередь?',
+        'Какой процесс отнимает у вас больше всего времени?',
+      ];
+      const constrained = intent !== 'answer' || asksForName;
+      const result = await fetch('http://127.0.0.1:11434/api/chat', {
+        method: 'POST', cache: 'no-store', redirect: 'error',
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(120000)]),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model, stream: false, keep_alive: '15m',
+          ...(!constrained ? {} : { format: { type: 'string', enum: options } }),
+          options: { temperature: 0.1, num_predict: intent === 'answer' ? 280 : 80, num_ctx: 4096 },
+          messages: [
+            { role: 'system', content: 'Ты Роса, помощник по автоматизации бизнес-процессов. Говори на русском языке, на «вы». Цена часа — затраты на труд сотрудника, нужна для оценки экономии времени. ' + task },
+            ...(!constrained ? messages.map(m => ({ ...m, content: m.content.slice(0, 1100) })) : messages.slice(-1)),
+          ],
+        }),
+      });
+      if (!result.ok) { await result.body?.cancel(); return fallback(); }
+      const parsed = z.object({ message: z.object({ content: z.string().trim().min(2).max(3000) }) })
+        .parse(await readJsonBody(result.body));
+      const reply = !constrained ? parsed.message.content : z.string().parse(JSON.parse(parsed.message.content));
+      if (constrained && !options.includes(reply)) return fallback();
+      return json({ reply });
+    }
+    const { messages, process: topic, goal } = input;
     const constraint = questionConstraint(goal, topic);
     const history = messages.slice(-6).map(({ role, content }) =>
       (role === "user" ? "Клиент: " : "Интервьюер: ") + content.slice(0, 450)

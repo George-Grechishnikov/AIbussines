@@ -71,6 +71,10 @@ const savedReportSchema = reportSchema.extend({
 });
 
 const sessionSchema = z.object({
+  introduction: z.enum(['meet', 'skip']).optional(),
+  context: z.string().optional(),
+  objective: z.string().optional(),
+  skipObjective: z.boolean().optional(),
   companyId: z.string().optional(),
   companyName: z.string().optional(),
   processId: z.string().optional(),

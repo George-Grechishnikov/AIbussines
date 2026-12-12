@@ -420,3 +420,34 @@ input::placeholder, textarea::placeholder { color: var(--color-muted); opacity: 
 .passport-side summary { color: var(--color-brand); font-size: 14px; font-weight: 620; padding-block: 12px; }
 .candidate details { border-top: 1px solid var(--color-line); font-size: 14px; }
 .passport-side details ul { list-style: disc; padding-left: 1.2em; }
+
+.brief-fields, .forecast-plots { display:grid; gap:16px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.brief-fields textarea { width:100%; min-height:94px; resize:vertical; border:1px solid var(--line-strong); border-radius:9px; color:var(--color-ink); background:var(--paper); padding:12px; font-size:16px; font-weight:400; line-height:1.45; }
+.brief-fields textarea:focus { outline:2px solid var(--color-brand); }
+.interview-suggestions .test-link { background:var(--accent); color:var(--accent-text); border-color:transparent; font-weight:600; }
+.forecast-plots { margin-block:17px; }
+.forecast-plots section { min-width:0; }
+.forecast-plots h2 { font-size:19px; font-weight:640; letter-spacing:-.02em; }
+.forecast-plots p { color:var(--color-muted); font-size:14px; margin-top:6px; overflow-wrap:anywhere; }
+.hours-row { margin-top:22px; font-size:14px; }
+.hours-row div:first-child, .passport-brief dl div { display:flex; gap:10px; align-items:baseline; justify-content:space-between; }
+.hours-row div:last-child { height:10px; border-radius:3px; margin-top:6px; background:var(--color-line); }
+.hours-row i { display:block; height:100%; border-radius:3px; }
+.hours-row strong, .passport-brief dd { font-variant-numeric:tabular-nums; font-weight:620; text-align:right; }
+.passport-brief p { white-space:pre-line; overflow-wrap:anywhere; }
+.passport-brief dl div { padding:7px 0; border-bottom:1px solid var(--color-line); break-inside:avoid; }
+.passport-brief h3:first-child { margin-top:0; }
+@media (max-width:760px) {
+  .brief-fields, .forecast-plots { grid-template-columns:minmax(0,1fr); }
+}
+
+@media print {
+  .workspace:has(.passport-doc) .workspace-heading { display:none; }
+  .passport-grid .panel-body, .passport-grid .panel-head { padding-block: 9px; }
+  .passport-grid .passport-doc h3 { margin: 14px 0 6px; }
+  .passport-brief dl { display:grid; grid-template-columns:1fr 1fr; column-gap:22px; }
+  .passport-brief dl div { padding:4px 0; }
+  .passport-grid .kpi { padding-block:10px; }
+  .passport-grid .passport-side { margin-top:6px; }
+  .vector.chatting:has(.chat-passport), .vector .chat-passport { display:block; height:auto; overflow:visible; width:100%; max-height:none; padding:0; background:white; color:#111; }
+}

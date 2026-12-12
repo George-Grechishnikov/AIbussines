@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWorkspaceTheme } from './use-workspace-theme';
-import { ArrowUpRight, BarChart3, ClipboardList, FileText, LayoutDashboard, Moon, Plus, Sun, MessageCircle, ListOrdered } from 'lucide-react';
+import { ArrowUpRight, BarChart3, ClipboardList, ChartPie, FileText, LayoutDashboard, Moon, Plus, Sun, MessageCircle, ListOrdered } from 'lucide-react';
 import Link from 'next/link';
+import { consult, missingCompany } from '@/lib/client/consultation';
+import { chatIntent, assistantText, introductionReply, fromDescription, history, localReply, promptFor } from '@/lib/client/brief';
 import { ApiClientError } from '@/shared/api-client';
 import { DEMO_INPUT, EMPTY_DRAFT, type AnalysisInput, type ChatMessage, type PassportResponse } from '@/shared/contracts';
 import type { ProjectProfile } from '@/shared/matching';
@@ -11,12 +13,13 @@ import { projectProfileSchema } from '@/shared/project-schema';
 import { PROJECT_LABELS, projectMissingFields } from '@/shared/project-fields';
 import { errorMessage, requestAnalysis, requestChat, requestPassport } from '@/lib/client/api';
 import {
-  defaultAssumptions, demoVolumes, draftFromInput, guidedDraft, mergeChatDraft, persistSession,
+  defaultAssumptions, demoVolumes, draftFromInput, mergeChatDraft, persistSession,
   restoreSession, takeDescription, mergeProjectDraft, type Report, type WizardSession,
 } from '@/lib/client/diagnostic';
 import { AnalysisReport } from './analysis-report';
 import { Brand } from './brand';
-import { ChatPanel, ProcessForm } from './process-form';
+import { FactsDashboard } from './facts-dashboard';
+import { ChatPanel } from './process-form';
 import { ProjectPassport } from './project-passport';
 import { QuickInterview } from './quick-interview';
 import { ProjectOverview } from './project-overview';
@@ -24,13 +27,13 @@ import { ProjectOverview } from './project-overview';
 const views = [
   { id: 'quick', label: 'По шагам', icon: ListOrdered },
   { id: 'chat', label: 'Чат', icon: MessageCircle },
-  { id: 'facts', label: 'Все данные', icon: ClipboardList },
+  { id: 'facts', label: 'Все данные', icon: ChartPie },
 ] as const;
 type InterviewView = (typeof views)[number]['id'];
 type Stage = 'overview' | 'process' | 'report' | 'passport';
 const stages = [
   { id: 'overview', label: 'Обзор', mobileLabel: 'Обзор', icon: LayoutDashboard },
-  { id: 'process', label: 'Диагностика', mobileLabel: 'Анализ', icon: ClipboardList },
+  { id: 'process', label: 'Анализ', mobileLabel: 'Анализ', icon: ClipboardList },
   { id: 'report', label: 'Сравнение', mobileLabel: 'Сравнение', icon: BarChart3 },
   { id: 'passport', label: 'Паспорт проекта', mobileLabel: 'Паспорт', icon: FileText },
 ] as const;
@@ -69,35 +72,63 @@ export function Diagnostic() {
     const controller = new AbortController();
     chatTask.current = controller;
     const message = { role: 'user', content } as const;
-    const messages = [...snapshot.messages, message];
-    const append = (current: WizardSession, reply: string): ChatMessage[] =>
-      [...current.messages, { role: 'assistant' as const, content: reply }].slice(-100);
-    setSession(current => ({ ...current, messages: messages.slice(-100), report: null, simulation: null }));
-    setChatBusy(true);
+    const messages = [...history(snapshot), message].slice(-99);
+    const finish = (current: WizardSession, changes: Partial<WizardSession>, acknowledgment = ''): WizardSession => {
+      const updated = { ...current, ...changes, messages, missing: [] };
+      const reply: ChatMessage = { role: 'assistant', content: acknowledgment ? introductionReply(updated, acknowledgment) : promptFor(updated) };
+      return { ...updated, messages: [...messages, reply] };
+    };
     setChatError(null);
-
+    const intent = chatIntent(snapshot, content);
+    if (intent) {
+      setSession(current => ({ ...current, messages }));
+      setChatBusy(true);
+      try {
+        const answer = await consult(snapshot, content, intent, controller.signal);
+        if (controller.signal.aborted) return;
+        setSession(current => {
+          const updated: WizardSession = {
+            ...current, mode: answer ? 'llm' : 'offline',
+            ...(intent === 'answer' ? {} : { introduction: intent, skipObjective: intent === 'skip' }),
+          };
+          const reply: ChatMessage = { role: 'assistant', content: assistantText(updated, answer, intent === 'answer') };
+          return { ...updated, messages: [...messages, reply] };
+        });
+      } finally { if (!controller.signal.aborted) setChatBusy(false); }
+      return;
+    }
+    const direct = localReply(snapshot, content);
+    if (direct) {
+      setSession(current => finish(current, direct));
+      return;
+    }
+    setSession(current => ({ ...current, messages, report: null, simulation: null }));
+    setChatBusy(true);
     function showQuestionnaire(mode: 'guided' | 'offline') {
-      setSession(current => ({
-        ...current, mode, missing: [],
-        draft: guidedDraft(current.draft, snapshot.draft, content),
-        messages: append(current, 'Сейчас доступна анкета без ИИ. Укажите ответы по одному.'),
+      const parsed = fromDescription(snapshot, content);
+      setSession(current => finish(current, {
+        mode, companyName: current.companyName === snapshot.companyName ? parsed.companyName : current.companyName,
+        context: current.context === snapshot.context ? parsed.context : current.context,
+        objective: current.objective === snapshot.objective ? parsed.objective : current.objective,
+        draft: mergeChatDraft(current.draft, snapshot.draft, parsed.draft),
       }));
     }
 
     try {
       const draft = { ...snapshot.draft, process: snapshot.draft.process?.trim() || null };
-      const response = await requestChat({ messages: messages.slice(-12), draft, ...(snapshot.projectEnabled ? { projectDraft: snapshot.projectDraft } : {}) }, controller.signal);
+      const response = await requestChat({ messages: messages.slice(-12), draft, projectDraft: snapshot.projectDraft }, controller.signal);
       if (controller.signal.aborted) return;
       if (response.mode === 'guided') return showQuestionnaire('guided');
-      setSession(current => ({
-        ...current,
-        messages: append(current, response.reply),
-        draft: mergeChatDraft(current.draft, snapshot.draft, response.draft),
+      const parsed = fromDescription(snapshot, content, response.draft);
+      setSession(current => finish(current, {
+        companyName: current.companyName === snapshot.companyName ? parsed.companyName : current.companyName,
+        context: current.context === snapshot.context ? parsed.context : current.context,
+        objective: current.objective === snapshot.objective ? parsed.objective : current.objective,
+        draft: mergeChatDraft(current.draft, snapshot.draft, parsed.draft),
         mode: response.mode,
-        missing: response.missing,
-        projectDraft: current.projectEnabled && response.projectDraft
+        projectDraft: response.projectDraft
           ? mergeProjectDraft(current.projectDraft, snapshot.projectDraft, response.projectDraft) : current.projectDraft,
-      }));
+      }, snapshot.draft.process ? '' : response.reply));
     } catch (error) {
       if (controller.signal.aborted) return;
       if (error instanceof ApiClientError && error.status === 429 && error.retryAfterSeconds) {
@@ -118,18 +149,19 @@ export function Diagnostic() {
       const demo = url.searchParams.has('demo');
       const starting = url.searchParams.has('start');
       const review = url.searchParams.has('review');
-      const beginning = review || url.searchParams.has('begin');
+      const test = url.searchParams.has('test');
+      const beginning = test || review || url.searchParams.has('begin');
       const description = starting ? takeDescription() : '';
       const requestedVolume = Number(url.searchParams.get('volume'));
       const volume = demoVolumes.find(value => value === requestedVolume) ?? DEMO_INPUT.monthlyVolume;
       const saved = restoreSession();
       const initial = demo ? { ...demoSession, draft: { ...demoSession.draft, monthlyVolume: volume } } :
-        starting ? { ...emptySession, draft: { ...EMPTY_DRAFT, process: description || null } } :
+        starting ? emptySession :
           beginning && saved?.demo ? emptySession : saved ?? emptySession;
 
       if (demo || starting || beginning) window.history.replaceState(null, '', '/diagnostic');
-      setSession(initial);
-      setPane(review || initial.demo ? 'facts' : starting || initial.mode === 'llm' ? 'chat' : 'quick');
+      setSession(test ? { ...initial, introduction: 'skip', skipObjective: true } : initial);
+      setPane(review || initial.demo ? 'facts' : test ? 'quick' : 'chat');
       if (beginning || starting) setStage('process');
       else if (initial.report) setStage('report');
       setHydrated(true);
@@ -177,7 +209,8 @@ export function Diagnostic() {
     stopAnalysis();
     clearPassport();
     setSession(next);
-    setPane(next.demo ? 'facts' : 'quick');
+    setPane(next.demo ? 'facts' : 'chat');
+    setChatCooldown(0);
     setRevision(value => value + 1);
     setSettings(null);
     setChatBusy(false);
@@ -204,11 +237,12 @@ export function Diagnostic() {
     setSettings(null);
     setAnalysisBusy(false);
     setAnalysisError(null);
-    setPane(view ?? (session.demo || session.report ? 'facts' : session.mode === 'llm' ? 'chat' : 'quick'));
+    setPane(view ?? (session.demo || session.report ? 'facts' : 'chat'));
     setStage('process');
   }
 
   function changeView(next: InterviewView) {
+    if (next === 'quick' && !session.introduction) setSession(current => ({ ...current, introduction: 'skip', skipObjective: true }));
     setPane(next);
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
@@ -271,6 +305,7 @@ export function Diagnostic() {
 
   async function openPassport() {
     if (!report || analysisBusy || analysisError) return;
+    if (missingCompany(session)) { openProcess('chat'); return; }
     setStage('passport');
     if (passport || passportBusy) return;
     setPassportError(null);
@@ -341,16 +376,17 @@ export function Diagnostic() {
             ))}
           </div>
           <div className="diagnostic-grid" key={revision}>
-            {pane === 'quick' && <QuickInterview draft={session.draft} updateDraft={draft => revise({ draft })} onReview={() => changeView('facts')} />}
-            {pane === 'chat' && <ChatPanel messages={session.messages} mode={session.mode} pending={chatBusy} rateLimited={chatCooldown > 0}
-              draft={session.draft} updateDraft={draft => revise({ draft })} error={chatError} demo={session.demo}
-              onOpenFacts={() => changeView('facts')} onSend={content => { revise({}); void sendChat(content, session); }} />}
-            {pane === 'facts' && <ProcessForm draft={session.draft} assumptions={session.assumptions} missing={session.missing}
-              updateDraft={draft => revise({ draft })} updateAssumptions={assumptions => revise({ assumptions })}
-              onConfirm={confirm} pending={analysisBusy || chatBusy} error={analysisError} mode={session.mode}
-              projectEnabled={session.projectEnabled} projectDraft={session.projectDraft}
-              enableProject={projectEnabled => { chatTask.current?.abort(); setChatBusy(false); revise({ projectEnabled }); }}
-              updateProject={projectDraft => revise({ projectDraft })} />}
+            {pane === 'quick' && <QuickInterview draft={session.draft} companyName={session.companyName}
+              updateDraft={draft => revise({ draft })}
+              onReview={companyName => {
+                revise({ companyName, skipped: Object.entries(session.draft.readiness).filter(([,v]) => v === null).map(([key]) => key) });
+                changeView('facts');
+              }} />}
+            {pane === 'chat' && <ChatPanel session={session} pending={chatBusy} rateLimited={chatCooldown > 0}
+              error={chatError} onTest={() => changeView('quick')}
+              onOpenFacts={() => changeView('facts')} onSend={content => { if (!chatIntent(session, content) && (!session.report || !missingCompany(session))) revise({}); void sendChat(content, session); }} />}
+            {pane === 'facts' && <FactsDashboard session={session} pending={analysisBusy || chatBusy}
+              error={analysisError} confirm={confirm} chat={() => changeView('chat')} />}
           </div>
         </>}
         {hydrated && stage === 'report' && report && session.report && <AnalysisReport report={report} settings={settings ?? report.input} original={session.report.input}
@@ -358,7 +394,7 @@ export function Diagnostic() {
           retry={() => startAnalysis(settings ?? report.input, false)}
           reset={() => { if (session.report) startAnalysis(session.report.input, false); }}
           openPassport={() => void openPassport()} />}
-        {hydrated && stage === 'passport' && report && <ProjectPassport data={passport}
+        {hydrated && stage === 'passport' && report && <ProjectPassport data={passport} session={session} report={report}
           error={passportError} pending={passportBusy} retry={() => void openPassport()} back={() => setStage('report')} />}
       </main>
     </div>

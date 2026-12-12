@@ -63,7 +63,7 @@ export function AnalysisReport({ report, settings, original, demo, pending, erro
 }) {
   const [scenario, setScenario] = useState<ScenarioKey>('base');
   const [strategy, setStrategy] = useState<'automation' | 'ai'>('automation');
-  const [showDetails, setShowDetails] = useState(false);
+  const hours = report.input.monthlyVolume * report.input.minutesPerItem / 60;
   const { result } = report;
   const assumption = settings[strategy];
   const variants = [...result.variants].sort((a, b) => strategyOrder.indexOf(a.strategy) - strategyOrder.indexOf(b.strategy));
@@ -89,12 +89,29 @@ export function AnalysisReport({ report, settings, original, demo, pending, erro
                 {rubles.format(value.netYear)} <small>за год</small>
               </p>
               <p className="strategy-period">{variant.strategy === 'baseline' ? 'Показатель для сравнения' : `Эффект в месяц: ${rubles.format(value.netMonthly)}`}</p>
-              {isRecommended && <span className="strategy-leader">Рекомендация ядра</span>}
+              {isRecommended && <span className="strategy-leader">Рекомендация по базовому сценарию</span>}
             </article>
           );
         })}
       </div>
 
+      <div className="forecast-plots" aria-busy={pending}>
+        <section className="panel panel-body">
+          <h2>Чистый эффект за год, ₽</h2>
+          <MoneyChart data={chartData} />
+        </section>
+        <section className="panel panel-body">
+          <h2>Трудозатраты в месяц</h2>
+          <p>{report.input.process} · {integer.format(report.input.monthlyVolume)} операций по {decimal.format(report.input.minutesPerItem)} мин</p>
+          {variants.map(v => {
+            const ratio = 1 - v[scenario].reduction;
+            return <div key={v.strategy} className="hours-row">
+              <div>{strategyTitles[v.strategy]}<strong>{decimal.format(hours * ratio)} ч</strong></div>
+              <div aria-hidden="true"><i style={{width: hours ? (ratio * 100) + '%' : '0%', background: colors[v.strategy]}} /></div>
+            </div>;
+          })}
+        </section>
+      </div>
       <div className="report-grid">
         <section className="panel simulator-panel" aria-labelledby="sim-title">
           <div className="panel-head"><div className="panel-title"><SlidersHorizontal size={19} aria-hidden="true" /><h2 id="sim-title">Как меняется прогноз</h2></div></div>
@@ -132,24 +149,25 @@ export function AnalysisReport({ report, settings, original, demo, pending, erro
           <div className="panel-head"><div className="panel-title"><FileText size={19} aria-hidden="true" /><h2 id="decision-title">{recommendsAction ? 'Паспорт проекта' : 'Следующие шаги'}</h2></div></div>
           <div className="panel-body">
             <div className="decision-summary" aria-live="polite">
+              {scenario !== 'base' && <p className="muted">Рекомендация и паспорт рассчитаны по базовому сценарию.</p>}
               <strong>{recommendationTitles[result.recommendation]}</strong>
               <ul>{result.reasons.map((item, index) => <li key={index}>{item}</li>)}</ul>
             </div>
             <button type="button" disabled={pending || !!error} className="button button-primary" onClick={openPassport}>
-              {recommendsAction ? 'Сформировать паспорт проекта' : 'Открыть следующие шаги'} <ArrowRight size={17} aria-hidden="true" />
+              {recommendsAction ? 'Сформировать паспорт проекта' : 'Паспорт и следующие шаги'} <ArrowRight size={17} aria-hidden="true" />
             </button>
           </div>
         </section>
       </div>
 
-      <details className="panel report-details" onToggle={event => setShowDetails(event.currentTarget.open)}>
-        <summary>График, готовность и окупаемость</summary>
+      <details className="panel report-details">
+        <summary>Готовность и окупаемость</summary>
         <div className="panel-body">
           <p>Текущие трудозатраты: <strong>{rubles.format(result.currentMonthlyLabor)} в месяц</strong></p>
           <p>Готовность: <strong>{integer.format(result.readinessScore)} из 100</strong>. Известный вес критериев: {integer.format(result.readinessKnownWeight)} из 100.</p>
           {result.readinessMissing.length > 0 && <p>Неизвестно: {result.readinessMissing.map(getDiagnosticFieldLabel).join(', ')}</p>}
           {result.blockers.length > 0 && <ul className="report-blockers">{result.blockers.map((item, index) => <li key={index}>{item}</li>)}</ul>}
-          {showDetails && <MoneyChart data={chartData} />}
+
           <div className="comparison-list">
             {variants.map(variant => {
               const value = variant[scenario];

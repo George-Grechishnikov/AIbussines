@@ -35,7 +35,9 @@ export function createApiClient({ baseUrl = "", timeoutMs, fetcher }: ClientOpti
     if (options.signal?.aborted) throw new DOMException("Запрос отменён", "AbortError");
     options.signal?.addEventListener("abort", cancel, { once: true });
     const profileChat = path === "/api/chat" && isRecord(body) && body.projectDraft !== undefined;
-    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs ?? (profileChat ? 30_000 : 15_000));
+    const localChat = path === "/api/chat" && process.env.NEXT_PUBLIC_OLLAMA_CPU === "1";
+    const defaultTimeout = localChat ? 130_000 : (profileChat ? 30_000 : 15_000);
+    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs ?? defaultTimeout);
     try {
       const response = await (fetcher ?? globalThis.fetch)(`${base}${path}`, {
         method: "POST", headers: { "Content-Type": "application/json" },
