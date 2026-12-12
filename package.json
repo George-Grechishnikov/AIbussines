@@ -10,7 +10,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "check:llm": "node --env-file-if-exists=.env.local scripts/check-llm.mjs"
   },
   "engines": { "node": ">=24" },
   "dependencies": {

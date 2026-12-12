@@ -1,6 +1,6 @@
 # AI Vector Backend
 
-Серверная часть MVP на Next.js App Router. Ветка `feat/backend`. Без БД и регистрации.
+Серверная часть MVP на Next.js App Router. Общая база приложения опубликована в `main`; разработка backend ведётся в `feat/backend`. Без БД и регистрации.
 
 Общий документ команды: [INTEGRATION.md в main](https://github.com/George-Grechishnikov/AIbussines/blob/main/INTEGRATION.md). В нём — актуальные границы модулей, помощь frontend и Core, порядок подключения и журнал изменений. Локальная копия — [INTEGRATION.md](./INTEGRATION.md).
 
@@ -69,6 +69,8 @@ Backend импортирует функцию напрямую из `@/core`, в
 
 Формат проверен по [документации структурированных ответов](https://aistudio.yandex.ru/ru/docs/ai-studio/operations/generation/completions-structured) и [списку моделей](https://aistudio.yandex.ru/ru/docs/ai-studio/concepts/generation/models). **Живой вызов с реальным ключом не проверен.**
 
+Когда ключи будут настроены в `.env.local`, задайте `LLM_MODE=auto`, перезапустите `npm run dev`, затем в другом терминале выполните `npm run check:llm`. Для другого локального порта: `LLM_CHECK_BASE_URL=http://127.0.0.1:3130 npm run check:llm`. Команда делает один диагностический запрос, проверяет mode=llm, извлечение явных 1000 операций и сохранение неизвестных цифр/readiness как null. Без ключей она завершится с NOT VERIFIED до сетевого запроса; guided не считается успешной проверкой провайдера. Секреты и диалог не печатаются. `npm run check:llm -- --help` показывает инструкцию без запроса. Для CI остаётся обычный smoke без реальных ключей.
+
 ## Проверки
 
 ```bash
@@ -84,6 +86,8 @@ npm start
 `tests/backend.test.ts` проверяет backend и границы с mock Core/LLM. `tests/core-api.integration.test.ts` вызывает настоящее ядро через Route Handlers и проверяет согласованные сценарии 1000 → 2000 → 100, смену паспорта и отсутствие ТЗ при неподготовленности. Пока стоит placeholder Core, пять приёмочных проверок явно пропущены; после замены ядра они включатся автоматически. Зелёная проверка backend до интеграции Core не означает готовность экономического сценария.
 
 Примеры всех трёх запросов для frontend находятся в `docs/api-examples.http` (можно использовать в REST Client). Прогнозные числа в примерах — только демонстрационные допущения.
+
+Для подключения интерфейса есть готовый клиент `@/shared/api-client`: `apiClient.chat({messages, draft})`, `apiClient.analyze({input})`, `apiClient.passport({input})`. Все методы принимают вторым аргументом `{signal}` для отмены устаревшего запроса. По умолчанию запрос идёт в тот же origin, общий таймаут — 15 секунд, автоматических повторов нет. `ApiClientError` содержит code, status, message и retryAfterSeconds; пользовательская отмена возвращает AbortError. Настройка адреса и таймаута — через createApiClient. Этот модуль не импортирует серверный код и не содержит env или секретов. Подробнее: [docs/frontend-api-client.md](./docs/frontend-api-client.md).
 
 Workflow `.github/workflows/backend.yml` запускает установку по lockfile, lint, TypeScript, тесты, production build и HTTP smoke без секретов при push в main/feat/backend и в pull requests. Настоящий Yandex проверяется отдельно с серверными env.
 
