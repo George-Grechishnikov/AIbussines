@@ -1,5 +1,5 @@
 import { formats, metrics, taskMetrics } from "../shared/matching";
-import type { Contractor, Format, MatchingResult, ProjectProfile, Target } from "../shared/matching";
+import type { Contractor, ContractorRanking, Format, MatchingResult, ProjectProfile, Target } from "../shared/matching";
 
 type Implementation = "automation" | "ai";
 
@@ -70,13 +70,14 @@ function meetsTarget(actual: Target, target: Target) {
     : actual.percent <= target.percent;
 }
 
-export function matchContractors(
+export function rankContractors(
   project: ProjectProfile,
   strategy: Implementation,
   budget: number,
   netMonthly: number,
   contractors: readonly Contractor[],
-): MatchingResult {
+  prioritizeVerified = false,
+): ContractorRanking {
   if (!taskMetrics[project.task]?.includes(project.target.metric)) {
     throw new Error("Показатель не соответствует задаче.");
   }
@@ -88,22 +89,26 @@ export function matchContractors(
   if (!Number.isFinite(netMonthly * 12)) throw new Error("Некорректный месячный эффект.");
 
   const { complexity, suggestedFormat } = assessComplexity(project);
-  const matches: MatchingResult["matches"] = [];
-  const excluded: MatchingResult["excluded"] = [];
+  const matches: ContractorRanking["matches"] = [];
+  const excluded: ContractorRanking["excluded"] = [];
 
   for (const contractor of contractors) {
     const blockers = checkRequirements(project, strategy, budget, contractor);
-    const industryCases = contractor.cases.filter(item => item.industry === project.industry && item.verified);
+    const industryCases = contractor.cases.filter(item => item.industry === project.industry && (item.experienceVerified ?? item.verified));
     if (project.requireIndustryExperience && !industryCases.length) {
       blockers.push("Нет подтверждённых проектов в отрасли заказчика.");
     }
 
     const relevant = contractor.cases.filter(item =>
-      item.task === project.task && item.result.metric === project.target.metric &&
+      item.task === project.task && item.result?.metric === project.target.metric &&
       (!project.requireIndustryExperience || item.industry === project.industry),
     );
     const verified = relevant.filter(item => item.verified);
-    const achieved = verified.filter(item => meetsTarget(item.result, project.target));
+    const achieved = verified.filter(item => item.result && meetsTarget(item.result, project.target));
+    const verifiedExperience = contractor.cases.some(item =>
+      item.task === project.task && (item.experienceVerified ?? item.verified) &&
+      (!project.requireIndustryExperience || item.industry === project.industry),
+    );
     if (project.requireProvenTarget && !achieved.length) {
       blockers.push("Нет сопоставимого кейса с подтверждённым достижением целевого KPI.");
     }
@@ -134,6 +139,7 @@ export function matchContractors(
       `Из ${contractor.completed} проектов завершено в срок ${contractor.onTime}, успешно — ${contractor.successful}.`,
     ];
     if (!verified.length) reasons[2] = "Результаты по целевому KPI нужно подтвердить на пилоте.";
+    if (prioritizeVerified && verifiedExperience) reasons.push("Есть подтверждённый опыт по этой задаче.");
     matches.push({
       id: contractor.id,
       name: contractor.name,
@@ -144,11 +150,25 @@ export function matchContractors(
       netYear,
       verifiedCases: verified.length,
       relevantCases: relevant.length,
+      ...(prioritizeVerified && { verification: verifiedExperience ? "verified_relevant" : "self_reported" }),
       reasons,
     });
   }
 
-  matches.sort((a, b) => b.score - a.score || b.verifiedCases - a.verifiedCases ||
+  matches.sort((a, b) =>
+    Number(b.verification === "verified_relevant") - Number(a.verification === "verified_relevant") ||
+    b.score - a.score || b.verifiedCases - a.verifiedCases ||
     a.setupPrice - b.setupPrice || a.id.localeCompare(b.id, "en"));
-  return { complexity, suggestedFormat, matches: matches.slice(0, 3), excluded, demo: true };
+  return { complexity, suggestedFormat, matches: matches.slice(0, 3), excluded };
+}
+
+/** Demo adapter for the existing passport endpoint. */
+export function matchContractors(
+  project: ProjectProfile,
+  strategy: Implementation,
+  budget: number,
+  netMonthly: number,
+  contractors: readonly Contractor[],
+): MatchingResult {
+  return { ...rankContractors(project, strategy, budget, netMonthly, contractors), demo: true };
 }

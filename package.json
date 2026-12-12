@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
-    "check:llm": "node --env-file-if-exists=.env.local scripts/check-llm.mjs"
+    "check:llm": "node --env-file-if-exists=.env.local scripts/check-llm.mjs",
+    "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate-marketplace.mjs"
   },
   "engines": {
     "node": ">=24"
@@ -21,6 +22,7 @@
     "@fontsource-variable/manrope": "^5.2.0",
     "lucide-react": "^0.577.0",
     "next": "16.5.1",
+    "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "recharts": "^3.11.3",
@@ -31,6 +33,7 @@
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "^0.187.0",
