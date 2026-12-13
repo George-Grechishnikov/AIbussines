@@ -1,3 +1,4 @@
+import { spreadsheet } from '@/shared/work-topic';
 import { sectorGoal, sectorReadiness } from './sector-interview';
 import { nextStep } from './interview';
 import type { WizardSession } from './diagnostic';
@@ -24,14 +25,14 @@ export function questionPlan(session: WizardSession) {
   const first = session.messages.find(item => item.role === 'user')?.content ?? '';
   const task = session.projectDraft.task;
   const selected = task && Object.hasOwn(byTask, task) ? byTask[task] : undefined;
-  const topic = !selected
-    ? topics.find(item => item.pattern.test(process)) ?? topics.find(item => item.pattern.test(first))
-    : selected;
+  const explicit = topics.find(item => item.pattern.test(process));
+  const topic = spreadsheet.pattern.test(process) ? spreadsheet
+    : explicit ?? (selected?.pattern.test(process) ? selected : topics.find(item => item.pattern.test(first)));
   if (process && session.context && !session.objective && !session.skipObjective && !session.report) {
     return {
       discovery: false,
       goal: 'Уточни желаемый результат для этого процесса. Спроси, что должно измениться для клиента, без запроса цифр.',
-      fallback: sectorGoal(session) ?? (/пропуска|теря|теряют/i.test(first) && /заяв|обращен/i.test(first)
+      fallback: topic === spreadsheet ? 'Что сейчас приходится повторять вручную — перенос данных, заполнение формул или сборку итоговой таблицы?' : sectorGoal(session) ?? (/пропуска|теря|теряют/i.test(first) && /заяв|обращен/i.test(first)
         ? 'Что для вас важнее сейчас — заметить каждое обращение или быстрее ответить тем, кто уже написал?'
         : 'По каким изменениям в работе команды вы поймёте, что ситуация улучшилась?'),
       accepts: (text: string) => !/сколько|бюджет|какая компания/i.test(text) && (!selected || selected.pattern.test(text)),
@@ -87,6 +88,32 @@ export async function followUp(session: WizardSession, signal: AbortSignal) {
   const plan = questionPlan(session);
   const last = session.messages.at(-1)?.content ?? '';
   const step = nextStep(session);
+  const offerChoices = Boolean(session.context && session.draft.process && !session.objective && !session.skipObjective && !session.report);
+  if (plan.goal) {
+    const topic = session.draft.process ?? '';
+    const history = session.messages.slice(-5);
+    const context = session.context?.split('Направление диагностики:')[0];
+    if (context) history.unshift({ role: 'user', content: context.slice(0, 400) });
+    if (session.objective) history.unshift({ role: 'user', content: session.objective.slice(0, 250) });
+    try {
+      const response = await fetch('/api/interview', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.any([signal, AbortSignal.timeout(16000)]),
+        body: JSON.stringify({
+          offerChoices, process: topic.slice(0, 300), messages: history,
+          goal: step.kind === 'readiness' && !offerChoices
+            ? 'Спроси своими словами с ответом да или нет: ' + (sectorReadiness(session)?.[step.key] ?? step.question)
+            : plan.goal,
+        }),
+      });
+      if (response.ok) {
+        const { reply, choices } = await response.json();
+        if (typeof reply === 'string' && reply.endsWith('?') && (offerChoices || plan.accepts(reply))) {
+          return { ...plan, reply, choices: offerChoices && Array.isArray(choices) ? choices as string[] : [] };
+        }
+      }
+    } catch { /* При недоступной модели сохраняем уже собранные факты. */ }
+  }
   if (step.kind === 'readiness') {
     const question = sectorReadiness(session)?.[step.key];
     if (question) return { ...plan, reply: question };
@@ -99,22 +126,6 @@ export async function followUp(session: WizardSession, signal: AbortSignal) {
       budget: 'Даже выгодный проект может оказаться слишком дорогим для запуска. Укажите доступную разовую сумму, включая ноль.',
     };
     return { ...plan, reply: explanations[step.fact.key] + ' ' + plan.fallback };
-  }
-  if (plan.goal) {
-    try {
-      const response = await fetch('/api/interview', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-        body: JSON.stringify({ process: session.draft.process, messages: [
-          ...(session.context ? [{role:'user', content:[session.context.slice(0,400), session.objective?.slice(0,250)].filter(Boolean).join(' ')}] : []),
-          ...session.messages.slice(-5),
-        ], goal: plan.goal }),
-      });
-      if (response.ok) {
-        const { reply } = await response.json();
-        if (typeof reply === 'string' && reply.endsWith('?') && plan.accepts(reply)) return { ...plan, reply };
-      }
-    } catch { /* При недоступной модели сохраняем уже собранные факты. */ }
   }
   return { ...plan, reply: plan.fallback };
 }

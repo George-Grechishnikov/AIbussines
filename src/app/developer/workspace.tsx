@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, BadgeCheck, ChevronRight, Github, LogOut, Pencil, Plus, RefreshCw, ShieldCheck } from "lucide-react";
 import { Brand } from "@/components/brand";
 import type { CaseRecord, DeveloperCase, DeveloperProfile, ProfileRecord } from "@/shared/marketplace";
+import { demoModerationDelayMs, type DemoModerationMode } from "@/shared/marketplace";
 import { formats, industries, tasks, metrics } from "@/shared/matching";
 import { Credentials } from "./credentials";
 import { Reviews, Moderation } from "./reviews";
@@ -52,7 +53,7 @@ function Summary({ item }: { item: ProfileRecord | CaseRecord }) {
   </div>;
 }
 
-export function Workspace({ account, loginStatus, localPreview = false }: { localPreview?: boolean; account: Account | null; loginStatus?: string }) {
+export function Workspace({ account, loginStatus, moderationMode }: { moderationMode?: DemoModerationMode; account: Account | null; loginStatus?: string }) {
   const demo = !account;
   const [profile, setProfile] = useState(account?.profile ?? null);
   const [cases, setCases] = useState(account?.cases ?? []);
@@ -69,7 +70,8 @@ export function Workspace({ account, loginStatus, localPreview = false }: { loca
   const record = isProfile ? profile : current;
   const form = (isProfile || screen === "case") && (!record || editing);
   const canSubmit = record && ["draft", "rejected", "paused"].includes(record.status);
-  const quickReview = demo || (localPreview && profile?.details.name.startsWith("Демо · "));
+  const quickReview = demo || moderationMode === "local"
+    || (moderationMode === "tagged" && profile?.details.name.startsWith("Демо · "));
   const approved = cases.filter(item => item.experienceVerified).length;
 
   useEffect(() => {
@@ -86,7 +88,7 @@ export function Workspace({ account, loginStatus, localPreview = false }: { loca
         if (!cancelled) setError(new RequestError(0, "Не удалось обновить статус. Нажмите «Обновить данные»."));
       }
     }
-    const timer = window.setTimeout(() => void check(profile), 2000);
+    const timer = window.setTimeout(() => void check(profile), demoModerationDelayMs + (demo ? 0 : 200));
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [profile, quickReview, demo, busy]);
 
@@ -265,7 +267,7 @@ export function Workspace({ account, loginStatus, localPreview = false }: { loca
           <ShieldCheck size={25} />
           <h2>{isProfile ? "Как попасть в подбор" : "Что проверяет Роса"}</h2>
           {isProfile ? <p>
-            {profile?.status === "pending" && quickReview ? "В демонстрационном режиме проверка займёт около двух секунд." : profile?.status === "pending" ? "Профиль у модератора. Пока идёт проверка, можно добавить кейсы."
+            {profile?.status === "pending" && quickReview ? "В демонстрационном режиме проверка займёт 2–3 секунды." : profile?.status === "pending" ? "Профиль у модератора. Пока идёт проверка, можно добавить кейсы."
               : profile?.status === "published" ? "Ваш профиль участвует в подборе. Роса сравнивает навыки, стоимость и сроки с требованиями каждого проекта."
               : "Отправьте профиль на проверку. После публикации Роса сопоставит ваши навыки, стоимость и сроки с требованиями проекта."}
           </p> : <p>Модератор проверит ваш вклад по ссылкам. Для подтверждения результата приложите материалы с замерами.</p>}

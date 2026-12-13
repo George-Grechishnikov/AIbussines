@@ -1,3 +1,4 @@
+import { fromDescription, localReply } from '@/lib/client/brief';
 import { questionPlan, followUp } from '@/lib/client/dialogue';
 import { describe, expect, it } from 'vitest';
 import { analyze } from '@/core';
@@ -84,4 +85,18 @@ describe('Контекст разговора', () => {
     expect(plan.reply).toContain('экономия');
     expect(session.draft.monthlyVolume).toBeNull();
   });
+});
+
+it('сохраняет предмет работы из сообщения при ошибочной классификации заявок', () => {
+  const session: WizardSession = { ...start, draft: EMPTY_DRAFT, projectDraft: { task: 'requests' } };
+  const text = 'Короче мы вручную пилим таблички эксель однотипные которые давно можно было бы заменить но мы не знаем как';
+  const chat = { ...session, ...fromDescription(session, text, { ...EMPTY_DRAFT, process: 'Обработка заявок' }) };
+  expect(chat.projectDraft.task).toBe('documents');
+  expect(chat.draft.process).toContain('Excel');
+  expect(questionPlan(chat).fallback).toContain('таблиц');
+  const next = { ...chat, ...localReply(chat, 'Автоматизировать заполнение таблиц') };
+  expect(questionPlan(next).goal).toContain('таблиц');
+  const timed = { ...next, ...localReply(next, '30 таблиц') };
+  expect(timed.draft.monthlyVolume).toBe(30);
+  expect(questionPlan(timed).goal).toContain('одну таблицу');
 });

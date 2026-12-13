@@ -1,7 +1,16 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChartSpline, Check, ChevronDown, Files, Inbox, MessageCircle, Route, ScanLine } from 'lucide-react';
 import { industries, tasks } from '@/shared/matching';
 import { parseBusiness, type ChatBusiness } from '@/lib/client/chat-workspace';
+
+const processes = [
+  { id: 'requests', icon: Inbox },
+  { id: 'documents', icon: Files },
+  { id: 'inspection', icon: ScanLine },
+  { id: 'forecasting', icon: ChartSpline },
+  { id: 'routing', icon: Route },
+  { id: 'other', icon: MessageCircle },
+] as const;
 
 export function ChatOnboarding({ initial, company, onBusiness, back }: {
   initial: ChatBusiness | null;
@@ -17,33 +26,42 @@ export function ChatOnboarding({ initial, company, onBusiness, back }: {
     else setError('Укажите отрасль и направление диагностики.');
   }
 
-  return <section className="conversation chat-setup" aria-labelledby="setup-title">
-    <h1 id="setup-title">Расскажите о бизнесе</h1>
-    <p>Роса учтёт эти данные в вопросах и при подборе исполнителя.</p>
+  return <section className="chat-onboarding" aria-labelledby="setup-title">
+    <div className="business-intro">
+      <h1 id="setup-title">Расскажите<br />о бизнесе</h1>
+      <p>Выберите отрасль, чтобы Роса учла её в вопросах и при подборе исполнителей. Детали можно обсудить в чате.</p>
+    </div>
     <form onSubmit={submit}>
-      <label>Название компании <span>(по желанию)</span>
-        <input name="company" maxLength={120} defaultValue={company ?? initial?.company} />
+      <label className="business-field">Отрасль
+        <span className="industry-select">
+          <select name="industry" required defaultValue={initial?.industry ?? ''}>
+            <option value="" disabled>Выберите отрасль</option>
+            {Object.entries(industries).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+          <ChevronDown size={18} aria-hidden="true" />
+        </span>
       </label>
-      <label>Отрасль
-        <select name="industry" required defaultValue={initial?.industry ?? ''}>
-          <option value="" disabled>Выберите отрасль</option>
-          {Object.entries(industries).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-        </select>
+      <label className="business-field">Компания <small>по желанию</small>
+        <input name="company" maxLength={120} autoComplete="organization" defaultValue={company ?? initial?.company} placeholder="Название компании" />
       </label>
-      <label>Какой процесс разберём
-        <select name="task" required defaultValue={initial?.task ?? ''}>
-          <option value="" disabled>Выберите направление</option>
-          {Object.entries(tasks).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          <option value="other">Другой процесс</option>
-        </select>
-      </label>
-      <label>Чем занимается бизнес <span>(по желанию)</span>
+      <label className="business-field business-activity">Чем занимаетесь <small>по желанию</small>
         <input name="activity" maxLength={200} defaultValue={initial?.activity} placeholder="Например, доставляем заказы по городу" />
       </label>
+      <fieldset>
+        <legend>Какой процесс разберём?</legend>
+        <div className="business-processes">
+          {processes.map(({ id, icon: Icon }) => <label key={id}>
+            <input type="radio" name="task" value={id} defaultChecked={(initial?.task ?? 'other') === id} />
+            <Icon size={19} aria-hidden="true" />
+            <span>{id === 'other' ? 'Другой процесс' : tasks[id]}</span>
+            <Check className="process-check" size={17} strokeWidth={2.6} aria-hidden="true" />
+          </label>)}
+        </div>
+      </fieldset>
       {error && <p role="alert">{error}</p>}
-      <div className="setup-actions">
-        <button className="button button-primary" type="submit">Начать чат <ArrowRight size={17} aria-hidden="true" /></button>
-        {back && <button className="button button-outline" type="button" onClick={back}><ArrowLeft size={17} aria-hidden="true" /> Назад</button>}
+      <div className="business-actions">
+        {back && <button className="business-back" type="button" onClick={back}><ArrowLeft size={17} aria-hidden="true" /> Назад</button>}
+        <button className="button button-primary" type="submit">Начать чат <ArrowRight size={19} aria-hidden="true" /></button>
       </div>
     </form>
   </section>;

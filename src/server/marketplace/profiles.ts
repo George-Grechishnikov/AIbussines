@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { CaseRecord, DeveloperCase, DeveloperProfile, ProfileRecord, ReviewRequest } from "@/shared/marketplace";
+import { demoModerationDelayMs, type DemoModerationMode } from "@/shared/marketplace";
 import type { Contractor, ContractorCase } from "@/shared/matching";
 import { ApiFailure } from "@/server/http";
 import { submitCorrection } from "./reviews";
@@ -18,28 +19,43 @@ function changed<T>(rows: T[]) {
   return rows[0]!;
 }
 
-export function demoModerationEnabled(): boolean {
-  if (process.env.NODE_ENV !== "development") return false;
+const loopback = ["localhost", "127.0.0.1", "[::1]"];
+
+export function demoModeration(): { mode: DemoModerationMode; databaseName: string } | null {
+  if (process.env.NODE_ENV !== "development") return null;
   const url = URL.parse(process.env.DATABASE_URL ?? "");
-  return !!url && ["postgres:", "postgresql:"].includes(url.protocol)
-    && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-    && !url.search && /^\/rosa_[a-z0-9_]*local$/.test(url.pathname);
+  if (!url || !["postgres:", "postgresql:"].includes(url.protocol)) return null;
+  const databaseName = url.pathname.slice(1);
+  if (!/^rosa_[a-z0-9_]+$/.test(databaseName)) return null;
+  if (process.env.ROSA_LOCAL_DEMO_MODERATION === "true") {
+    const origin = URL.parse(process.env.ROSA_APP_ORIGIN ?? "");
+    if (!origin || !["http:", "https:"].includes(origin.protocol) || !loopback.includes(origin.hostname)) return null;
+    if ([...url.searchParams.keys()].some(key => !["host", "port", "user"].includes(key))) return null;
+    const hosts = url.searchParams.getAll("host");
+    const local = hosts.length === 0 ? loopback.includes(url.hostname)
+      : hosts.length === 1 && hosts[0].startsWith("/");
+    return local ? { mode: "local", databaseName } : null;
+  }
+  return loopback.includes(url.hostname) && !url.search && databaseName.endsWith("local")
+    ? { mode: "tagged", databaseName } : null;
 }
 
 export async function getProfile(owner: string) {
   // Демо завершается при чтении, даже если страницу перезагрузили.
   // Смена статуса или версии после отправки отменяет прежнюю проверку.
-  if (demoModerationEnabled()) {
+  const demo = demoModeration();
+  if (demo) {
     const { rows } = await database().query<ProfileRecord>(
       `UPDATE marketplace_profiles AS p
        SET status = 'published', revision = p.revision + 1, updated_at = now(),
            reviewed_by = NULL, review_note = 'Демонстрационная модерация'
        WHERE p.user_id = $1 AND p.status = 'pending'
-         AND p.details->>'name' LIKE 'Демо · %'
-         AND p.updated_at <= now() - interval '1.5 seconds'
+         AND ($2::boolean OR p.details->>'name' LIKE 'Демо · %')
+         AND p.updated_at <= now() - $3::integer * interval '1 millisecond'
          AND p.revision = (SELECT revision FROM marketplace_profiles WHERE user_id = $1)
-         AND current_database() ~ '^rosa_[a-z0-9_]*local$'
-       RETURNING ${profileColumns}`, [owner],
+         AND current_database() = $4
+         AND (inet_server_addr() IS NULL OR inet_server_addr() <<= '127.0.0.0/8'::inet OR inet_server_addr() = '::1'::inet)
+       RETURNING ${profileColumns}`, [owner, demo.mode === "local", demoModerationDelayMs, demo.databaseName],
     );
     if (rows[0]) return rows[0];
   }

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, CodeXml, Github, Play } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { currentActor, developerLoginAvailable, githubLoginAvailable } from "@/server/marketplace/auth";
-import { demoModerationEnabled, getProfile, listCases } from "@/server/marketplace/profiles";
+import { demoModeration, getProfile, listCases } from "@/server/marketplace/profiles";
 import { Workspace } from "./workspace";
 import { Credentials } from "./credentials";
 import "./developer.css";
@@ -30,7 +30,7 @@ export default async function DeveloperPage({ searchParams }: {
     return <Workspace key="preview" account={null} />;
   }
   const account = await loadAccount();
-  if (account && account !== "unavailable") return <Workspace key={account.id} localPreview={demoModerationEnabled()} account={account} loginStatus={query.login} />;
+  if (account && account !== "unavailable") return <Workspace key={account.id} moderationMode={demoModeration()?.mode} account={account} loginStatus={query.login} />;
   const available = developerLoginAvailable();
   const notice = query.login === "cancelled" ? "Вход отменён. Можно попробовать снова."
     : query.login === "failed" ? "Не удалось войти через GitHub. Повторите попытку." : null;

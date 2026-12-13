@@ -34,10 +34,11 @@ export function routeMessage(s: WizardSession, text: string) {
 
 export type Intent = NonNullable<ReturnType<typeof routeMessage>>;
 
-export async function consult(s: WizardSession, text: string, intent: Intent, signal: AbortSignal) {
+export async function consult(s: WizardSession, text: string, intent: Intent, signal: AbortSignal, currentQuestion?: string) {
   const report = s.simulation ?? s.report;
   const facts = report?.input ?? s.draft;
   const context = [
+    currentQuestion && 'Текущий вопрос диагностики: ' + currentQuestion,
     s.companyName ? 'Название компании клиента: ' + s.companyName : 'Клиент ещё не назвал компанию.',
     s.context?.slice(0, 400), s.objective?.slice(0, 350), 'Процесс: ' + (facts.process ?? 'не указан'),
     'Операций в месяц: ' + facts.monthlyVolume, 'Минут на операцию: ' + facts.minutesPerItem,

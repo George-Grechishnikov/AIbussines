@@ -33,7 +33,11 @@ export function useChatSidebar() {
     function viewportChanged() {
       limit.current = maximum(window.innerWidth);
       setMobile(query.matches);
-      if (!query.matches) setWidth(Math.min(preferred.current, limit.current));
+      if (!query.matches && !drag.current) {
+        setWidth(Math.min(preferred.current, limit.current));
+        content.current = Math.min(preferred.current || lastOpen.current, limit.current);
+        setContentWidth(content.current);
+      }
     }
     const frame = requestAnimationFrame(() => {
       viewportChanged();
@@ -46,9 +50,7 @@ export function useChatSidebar() {
           preferred.current = snap(saved.width, maxWidth);
           setWidth(Math.min(preferred.current, limit.current));
         }
-        const savedContent = typeof saved?.contentWidth === 'number' && Number.isFinite(saved.contentWidth)
-          ? Math.min(maxWidth, saved.contentWidth) : 0;
-        content.current = Math.max(defaultWidth, preferred.current, lastOpen.current, savedContent);
+        content.current = Math.min(preferred.current || lastOpen.current, limit.current);
         setContentWidth(content.current);
       } catch { /* The sidebar still works with its default width. */ }
     });
@@ -69,11 +71,15 @@ export function useChatSidebar() {
     const next = snap(nextWidth, limit.current);
     preferred.current = next;
     if (next) lastOpen.current = next;
-    growContent(next);
+    // Keep the content still while dragging. Once released, fit it to the saved panel.
+    if (next) {
+      content.current = next;
+      setContentWidth(next);
+    }
     setWidth(next);
     try {
       localStorage.setItem(storageKey, JSON.stringify({
-        width: next, lastOpen: lastOpen.current, contentWidth: content.current,
+        width: next, lastOpen: lastOpen.current,
       }));
     }
     catch { /* Keep the width until the page closes. */ }

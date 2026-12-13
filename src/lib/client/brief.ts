@@ -1,3 +1,4 @@
+import { describesTables, spreadsheet } from '@/shared/work-topic';
 import { sectorOpening, sectorReadiness, sectorGoal } from './sector-interview';
 import { isQuestion, routeMessage, companyFrom, companyQuestion, missingCompany, nameAnswer } from './consultation';
 import type { ChatMessage, Draft } from '@/shared/contracts';
@@ -48,9 +49,9 @@ export function statedFacts(content: string) {
   const text = content.toLowerCase()
     .replace(/(?:хотим|цель|сократить|уменьшить|ускорить)[^.?!;,]*/g, '')
     .replace(/(\d)[ \u00a0\u202f](?=\d{3}(?:\D|$))/g, '$1')
-    .replace(/(?:в|за) месяц\s+(?:около |примерно )?(\d+\s*(?:тыс[а-я.]*|млн)?)(?=\s*(?:проверк|проверок|маршрут|прогноз|заяв|заказ|обращен|операц|документ|звон|брон|сч[её]т))/g, '$1 в месяц');
+    .replace(/(?:в|за) месяц\s+(?:около |примерно )?(\d+\s*(?:тыс[а-я.]*|млн)?)(?=\s*(?:таблиц|таблич|проверк|проверок|маршрут|прогноз|заяв|заказ|обращен|операц|документ|звон|брон|сч[её]т))/g, '$1 в месяц');
   const patterns = {
-    monthlyVolume: /(\d+)\s*(тыс[а-я.]*|млн)?\s*(?:проверок|проверк\p{L}*|маршрут\p{L}*|прогноз\p{L}*|заяв\p{L}*|операц\p{L}*|счет\p{L}*|счёт\p{L}*|бронирован\p{L}*|брон\p{L}*|заказ\p{L}*|документ\p{L}*|звон\p{L}*|обращен\p{L}*|шт\.?)?\s*(?:в|за|\/)\s*мес/u,
+    monthlyVolume: /(\d+)\s*(тыс[а-я.]*|млн)?\s*(?:таблиц\p{L}*|таблич\p{L}*|проверок|проверк\p{L}*|маршрут\p{L}*|прогноз\p{L}*|заяв\p{L}*|операц\p{L}*|счет\p{L}*|счёт\p{L}*|бронирован\p{L}*|брон\p{L}*|заказ\p{L}*|документ\p{L}*|звон\p{L}*|обращен\p{L}*|шт\.?)?\s*(?:в|за|\/)\s*мес/u,
     minutesPerItem: /(\d+(?:[,.]\d+)?)\s*()мин(?:ут[аы]?|\.?)(?![а-я])/,
     hourlyCost: /(\d+(?:[,.]\d+)?)\s*(тыс[а-я.]*|млн)?\s*(?:₽|руб[а-я.]*|р\.)?\s*(?:в|за|\/)\s*ч(?:ас)?(?![а-я])|(?:час (?:работы|сотрудника)|ставка|час стоит|стоимость часа)[^\d.!?]{0,20}(\d+(?:[,.]\d+)?)\s*(тыс[а-я.]*|млн)?/,
     budget: /бюджет[а-я]*[^\d.!?]{0,32}(\d+(?:[,.]\d+)?)\s*(тыс[а-я.]*|млн)?/,
@@ -124,6 +125,14 @@ export function fromDescription(s: WizardSession, content: string, extracted?: D
         : (action ?? description ?? content).slice(0, 300).trim() || null;
     }
   }
+  // Категория из анкеты не должна подменять явно описанную работу.
+  const tables = first && describesTables(content);
+  const inventedRequests = first && /заяв|обращен/i.test(draft.process ?? '')
+    && !/заяв|обращен|брон|запис|запрос/i.test(content);
+  if (inventedRequests) draft.process = content.trim().slice(0, 300);
+  if (tables && (inventedRequests || !spreadsheet.pattern.test(draft.process ?? '') || /пилим|пилить/i.test(draft.process ?? ''))) {
+    draft.process = /excel|эксел|эксэл|xlsx/i.test(content) ? 'Подготовка таблиц Excel' : 'Подготовка таблиц';
+  }
   const facts = statedFacts(content);
   if (first && !draft.process && facts.monthlyVolume === undefined) draft.monthlyVolume = null;
   for (const {key} of factFields) {
@@ -135,7 +144,18 @@ export function fromDescription(s: WizardSession, content: string, extracted?: D
     draft.monthlyVolume = null;
   }
   if (target && s.draft.minutesPerItem === null && facts.minutesPerItem === undefined && /мин/i.test(target)) draft.minutesPerItem = null;
-  return { companyName: s.companyName || companyFrom(content), context, objective, draft: { ...draft, ...facts } };
+  const projectDraft = { ...s.projectDraft };
+  if (inventedRequests && projectDraft.task === 'requests') {
+    delete projectDraft.task;
+    delete projectDraft.target;
+  }
+  if (tables && projectDraft.task !== 'documents') {
+    projectDraft.task = 'documents';
+    delete projectDraft.target;
+  }
+  return { companyName: s.companyName || companyFrom(content), context, objective, draft: { ...draft, ...facts },
+    ...((tables || inventedRequests) && { projectDraft }) };
+
 }
 
 export function assistantText(s: WizardSession, reply: string, answering: boolean) {

@@ -1,5 +1,8 @@
 import { ChatWorkspaceApp } from '@/components/chat-workspace';
 import './chat.css';
+import './onboarding.css';
+import './metrics.css';
+import './projects.css';
 
 export const dynamic = 'force-dynamic';
 

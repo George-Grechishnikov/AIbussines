@@ -1,0 +1,203 @@
+.chat-onboarding {
+  width: min(1190px, 90%);
+  margin: auto;
+  padding: clamp(24px, 5svh, 64px) 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(490px, 50%);
+  gap: clamp(36px, 6vw, 100px);
+  align-items: center;
+  letter-spacing: -.012em;
+
+  .business-intro {
+    display: grid;
+    gap: clamp(16px, 2.8svh, 28px);
+    container-type: inline-size;
+  }
+  h1 {
+    font-size: min(17cqw, 11svh, 96px);
+    font-weight: 610;
+    letter-spacing: -.045em;
+    line-height: .96;
+    margin-left: -.04em;
+  }
+  .business-intro p {
+    max-width: 39ch;
+    font-size: clamp(16px, 1.4vw, 20px);
+    line-height: 1.4;
+    color: var(--color-muted);
+    text-wrap: pretty;
+  }
+  .business-intro::after {
+    content: "";
+    background: url(/rosa-1.webp) center / contain no-repeat;
+    width: 100%;
+    max-width: 420px;
+    height: clamp(185px, 38svh, 380px);
+  }
+
+  form, .business-processes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(18px, 3svh, 32px) 14px;
+    min-width: 0;
+  }
+  .business-field, legend {
+    font-size: 16px;
+    font-weight: 570;
+    line-height: 1.35;
+    min-width: 0;
+  }
+  .business-field small {
+    margin-left: 4px;
+    color: var(--color-muted);
+    font-size: 13px;
+    font-weight: 420;
+  }
+  .business-activity, fieldset, [role=alert], .business-actions { grid-column: 1 / -1; }
+  .industry-select {
+    display: block;
+    position: relative;
+  }
+  .industry-select svg {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    right: 14px;
+    pointer-events: none;
+  }
+  .business-field :is(input, select), .business-processes label {
+    display: block;
+    margin-top: 8px;
+    width: 100%;
+    min-height: 50px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--color-line);
+    background-color: var(--paper);
+    font-weight: 450;
+    transition: border-color .16s, background-color .16s, box-shadow .16s;
+  }
+  .business-field select {
+    appearance: none;
+    padding-right: 36px;
+    text-overflow: ellipsis;
+  }
+  select:invalid { color: var(--color-muted); }
+  option { color: var(--color-ink); }
+  .business-field :is(input, select):hover { border-color: var(--line-strong); }
+  .business-field :is(input, select):focus, .business-processes label:has(:focus-visible) {
+    outline: none;
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 4px var(--accent);
+  }
+  fieldset { min-width: 0; }
+  .business-processes {
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .business-processes label {
+    margin-top: 0;
+    min-height: 58px;
+    padding: 10px 12px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 15px;
+    line-height: 1.22;
+    cursor: pointer;
+  }
+  .business-processes input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .business-processes svg { flex: none; }
+  .process-check { margin-left: auto; opacity: 0; }
+  .business-processes label:hover { background-color: var(--color-canvas); border-color: var(--line-strong); }
+  .business-processes label:has(:checked) {
+    border-color: var(--color-brand);
+    color: var(--accent-text);
+    background: color-mix(in srgb, var(--accent) 64%, var(--paper));
+    font-weight: 550;
+  }
+  input:checked ~ .process-check { opacity: 1; }
+  [role=alert] { color: var(--negative); }
+  .business-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 6px;
+  }
+  .business-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 8px;
+    color: var(--color-muted);
+    font-size: 15px;
+    font-weight: 520;
+  }
+  .business-back:hover { color: var(--color-brand); }
+  .business-actions .button {
+    border-radius: 99px;
+    margin-left: auto;
+    font-size: 16px;
+    gap: 16px;
+    padding: 12px 24px;
+    min-height: 52px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-onboarding .business-intro::after { animation: business-float 7s ease-in-out infinite alternate; }
+  .chat-onboarding .business-actions svg { transition: transform .24s var(--ease-out); }
+  .chat-onboarding .button:hover svg { transform: translateX(4px); }
+  .chat-onboarding .business-back:hover svg { transform: translateX(-3px); }
+}
+@keyframes business-float {
+  from { transform: translateY(4px) rotate(-4deg); }
+  to { transform: translateY(-6px) rotate(4deg); }
+}
+
+@media (max-width: 960px) {
+  .chat-onboarding {
+    width: min(640px, 90%);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    .business-intro {
+      grid-template-columns: minmax(0, 1fr) 30%;
+      gap: 16px;
+      align-items: center;
+    }
+    h1 { font-size: min(10cqw, 62px); }
+    .business-intro::after { grid-area: 1 / 2 / 3; height: 100%; }
+  }
+}
+
+@media (max-width: 560px) {
+  .chat-onboarding {
+    padding: 16px 0 32px;
+    gap: 22px;
+    .business-intro p { grid-column: 1 / -1; font-size: 15px; }
+    .business-intro::after { grid-area: 1 / 2; }
+    h1 { font-size: 11cqw; }
+    .business-field { grid-column: 1 / -1; }
+    .business-field :is(input, select) { margin-top: 6px; min-height: 46px; }
+    .business-processes label {
+      align-items: start;
+      flex-direction: column;
+      gap: 7px;
+      padding: 10px;
+      font-size: clamp(13px, 3.8vw, 15px);
+      overflow-wrap: anywhere;
+      text-wrap: balance;
+    }
+    .process-check { position: absolute; right: 10px; }
+    .business-actions .button { flex: 1; }
+  }
+}

@@ -1,6 +1,9 @@
 import type { AnalysisInput, Passport } from "./contracts";
 import type { Format, Industry, MatchingResult, ProjectProfile, Target, Task } from "./matching";
 
+export const demoModerationDelayMs = 2000;
+export type DemoModerationMode = "tagged" | "local";
+
 export type MarketplaceSession = {
   user: { id: string; githubLogin: string | null; hasPassword: boolean; moderator: boolean } | null;
 };

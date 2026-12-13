@@ -103,6 +103,7 @@ export const sessionSchema = z.object({
   demo: z.boolean(),
   skipped: z.array(z.string()).optional(),
   discovery: z.boolean().optional(),
+  goalChoices: z.array(z.string().max(100)).max(3).optional(),
   collectingProject: z.boolean().optional(),
   marketplace: z.object({ key: z.string(), data: chatMarketplaceSchema }).optional(),
   favoriteCandidates: z.array(z.uuid()).max(100).optional(),

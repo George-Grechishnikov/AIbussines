@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { describesTables } from '@/shared/work-topic';
 import { industries, tasks } from '@/shared/matching';
 import { persistSession, restoreSession, sessionSchema, type WizardSession } from './diagnostic';
 
@@ -70,8 +71,14 @@ export function saveChatThread(workspace: ChatWorkspace, id: string, session: Wi
 }
 
 export function threadTitle({ session }: ChatThread) {
-  return session.draft.process || session.messages.find(item => item.role === 'user')?.content
-    || session.companyName || 'Новая диагностика';
+  const first = session.messages.find(item => item.role === 'user')?.content;
+  const title = session.draft.process || first;
+  if (!title) return session.companyName || 'Новая диагностика';
+  if (describesTables(title) && /пилим|делаем|табличк/i.test(title)) {
+    return /excel|эксел|эксэл|xlsx/i.test(title + ' ' + first) ? 'Подготовка таблиц Excel' : 'Подготовка таблиц';
+  }
+  const short = title.trim().replace(/^(?:(?:короче|в общем|у нас|мы|вручную)[,\s]+)+/i, '').replace(/\s+/g, ' ');
+  return short ? short[0].toUpperCase() + short.slice(1) : title;
 }
 
 export function persistAccountChat(accountId: string, session: WizardSession) {
