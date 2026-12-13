@@ -17,7 +17,6 @@ export type DeveloperProfile = {
   setupPrice: number;
   deliveryDays: number;
   support: boolean;
-  contactUrl?: string;
 };
 
 export type DeveloperCase = {
@@ -75,6 +74,5 @@ export type ChatMarketplaceResponse = Omit<MarketplaceMatchesResponse, "passport
     skills: string[];
     integrations: string[];
     verifiedIndustries: Industry[];
-    contactUrl?: string;
   })[];
 };

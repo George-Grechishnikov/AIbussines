@@ -1,8 +1,10 @@
 "use client";
+import { useDemoFields } from "./demo-fields";
 import { useState, type FormEvent } from "react";
 
 export function Credentials({ attach = false }: { attach?: boolean }) {
   const [signup, setSignup] = useState(false);
+  const demo = useDemoFields(process.env.NODE_ENV === "development" && signup && !attach);
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -22,10 +24,11 @@ export function Credentials({ attach = false }: { attach?: boolean }) {
     } catch { setError("Сервер не ответил. Повторите попытку."); }
     finally { setBusy(false); }
   }
-  return <form className="dev-access" onSubmit={submit}>
+  return <form {...demo.handlers} className="dev-access" onSubmit={submit}>
     {!attach && <div className="dev-actions">{["Войти","Создать аккаунт"].map((label,i) =>
       <button type="button" key={label} aria-pressed={signup === !!i} disabled={busy}
         onClick={() => {setSignup(!!i);setError("");}}>{label}</button>)}</div>}
+    {demo.hint}
     <label>Почта<input type="email" autoComplete="email" required name="email" maxLength={254}/></label>
     <label>Пароль<input type="password" autoComplete={signup || attach ? "new-password" : "current-password"}
       required name="password" minLength={8} maxLength={128} placeholder="От 8 символов"/></label>

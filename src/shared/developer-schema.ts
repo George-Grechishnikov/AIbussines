@@ -23,7 +23,6 @@ export const profileSchema = z.strictObject({
   setupPrice: z.number().min(0).max(1_000_000_000),
   deliveryDays: z.int().min(1).max(3650),
   support: z.boolean(),
-  contactUrl: publicHttpsUrl.optional(),
 }) satisfies z.ZodType<DeveloperProfile>;
 
 export const caseSchema = z.strictObject({

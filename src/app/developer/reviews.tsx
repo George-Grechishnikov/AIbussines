@@ -131,7 +131,6 @@ export function Moderation({owner}:{owner:string}) {
         </> : <>
           <h2>{info.name}</h2><p>{info.summary}</p><p>{formats[info.format]} · {info.availablePeople} чел. · {info.deliveryDays} дн. · {info.setupPrice} ₽</p>
           <p>{info.tasks.map(task=>tasks[task]).join(", ")}</p><p>{[...info.skills,...info.integrations].join(", ")}</p>
-          {info.contactUrl && <a target="_blank" rel="noreferrer" href={info.contactUrl}>{info.contactUrl}</a>}
         </>}
         <textarea name="note" aria-label="Комментарий" placeholder="Для возврата на доработку укажите причину" maxLength={500}/>
         <div className="dev-actions"><button className="dev-btn" disabled={busy} name="decision" value="yes">Одобрить</button>

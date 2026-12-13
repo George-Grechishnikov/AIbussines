@@ -1,3 +1,4 @@
+import { useDemoFields } from "./demo-fields";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ArrowRight, BadgeCheck, Check, Link2, Plus, Trash2 } from "lucide-react";
 import { profileSchema, caseSchema } from "@/shared/developer-schema";
@@ -32,20 +33,23 @@ function Chips({ name, label, options, selected }: {
 
 type EditorProps<T> = {
   initial?: T;
+  allowExamples?: boolean;
   save: (details: T) => void;
   cancel?: () => void;
   busy: boolean;
   onDirty: () => void;
 };
 
-function Editor({ submit, cancel, busy, onDirty, children, error }: Omit<EditorProps<never>, "initial" | "save"> & {
-  submit: (form: FormData) => void; children: ReactNode; error: string;
+function Editor({ demo, submit, cancel, busy, onDirty, children, error }: Omit<EditorProps<never>, "initial" | "save"> & {
+  demo: boolean; submit: (form: FormData) => void; children: ReactNode; error: string;
 }) {
-  return <form className="dev-editor" onChange={onDirty} onSubmit={(event: FormEvent<HTMLFormElement>) => {
+  const fields = useDemoFields(demo, onDirty);
+  return <form {...fields.handlers} className="dev-editor" onChange={onDirty} onSubmit={(event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     submit(new FormData(event.currentTarget));
   }}>
     <fieldset disabled={busy}>
+      {fields.hint}
       {children}
       {error && <p className="dev-alert" role="alert">{error}</p>}
       <div className="dev-actions">
@@ -66,20 +70,19 @@ export function ProfileEditor({ initial, save, ...props }: EditorProps<Developer
       skills: splitTags(text(form, "skills")), integrations: splitTags(text(form, "integrations")),
       availablePeople: Number(form.get("people")), setupPrice: Number(form.get("price")),
       deliveryDays: Number(form.get("days")), support: form.has("support"),
-      contactUrl: text(form, "contactUrl") || undefined,
     });
     if (parsed.success) {
       setError("");
       save(parsed.data);
     } else {
       const field = parsed.error.issues[0]?.path[0];
-      setError(field === "contactUrl" ? "Введите публичную HTTPS-ссылку для связи." : field === "tasks" ? "Выберите хотя бы одну задачу." : field === "strategies" ? "Укажите направление работы."
+      setError(field === "tasks" ? "Выберите хотя бы одну задачу." : field === "strategies" ? "Укажите направление работы."
         : field === "name" ? "Укажите имя от двух символов." : field === "summary" ? "Расскажите о себе хотя бы в 10 символах."
         : "Проверьте навыки и интеграции. В каждом списке до 60 значений по 120 символов.");
     }
   }
 
-  return <Editor {...props} submit={submit} error={error}>
+  return <Editor demo={!!props.allowExamples && !initial} {...props} submit={submit} error={error}>
     <section>
       <h2>О вас</h2>
       <div className="dev-row">
@@ -88,8 +91,6 @@ export function ProfileEditor({ initial, save, ...props }: EditorProps<Developer
       </div>
       <label>Чем вы занимаетесь<textarea name="summary" required minLength={10} maxLength={2000} defaultValue={initial?.summary} rows={3}
         placeholder="Например, помогаю отделам продаж быстрее обрабатывать заявки из почты и мессенджеров." /></label>
-      <label>Публичная ссылка для связи<input type="url" name="contactUrl" maxLength={1200} defaultValue={initial?.contactUrl} placeholder="https://t.me/username" /></label>
-      <p className="dev-hint">Укажите ссылку, по которой заказчики смогут связаться с вами после публикации профиля.</p>
     </section>
     <section>
       <h2>Специализация</h2>
@@ -135,7 +136,7 @@ export function CaseEditor({ initial, save, ...props }: EditorProps<DeveloperCas
     }
   }
 
-  return <Editor {...props} submit={submit} error={error}>
+  return <Editor demo={!!props.allowExamples && !initial} {...props} submit={submit} error={error}>
     <section>
       <h2>О проекте</h2>
       <label>Название кейса<input name="title" required minLength={3} maxLength={140} defaultValue={initial?.title} placeholder="Распознавание накладных для сети магазинов" /></label>
@@ -143,7 +144,7 @@ export function CaseEditor({ initial, save, ...props }: EditorProps<DeveloperCas
         <label>Отрасль<select name="industry" required defaultValue={initial?.industry ?? ""}>
           <option value="" disabled>Выберите отрасль</option>{choices(industries)}
         </select></label>
-        <label>Задача<select required value={task} onChange={e => setTask(e.target.value as Task)}>
+        <label>Задача<select name="task" required value={task} onChange={e => setTask(e.target.value as Task)}>
           <option value="" disabled>Выберите задачу</option>{choices(tasks)}
         </select></label>
       </div>
@@ -163,7 +164,7 @@ export function CaseEditor({ initial, save, ...props }: EditorProps<DeveloperCas
       <p>Укажите, кто и что сделал. Подойдут публичный GitHub, PR, портфолио или отзыв. Прикладывайте только разрешённые к показу материалы без секретов и данных клиентов.</p>
       {links.map((link, index) => <div className="dev-url" key={index}>
         <Link2 aria-hidden="true" size={18} />
-        <input aria-label={`Ссылка ${index + 1}`} required type="url" maxLength={1200} placeholder="https://" value={link}
+        <input name="evidence" aria-label={`Ссылка ${index + 1}`} required type="url" maxLength={1200} placeholder="https://" value={link}
           onChange={e => setLinks(links.map((item, i) => i === index ? e.target.value : item))} />
         {links.length > 1 && <button type="button" aria-label={`Удалить ссылку ${index + 1}`} onClick={() => {
           props.onDirty();

@@ -2,7 +2,6 @@ import { sourcesSchema } from '@/shared/fact-sources';
 import { z } from 'zod';
 import { effectLabels, validEffects } from '@/shared/effects';
 import { industries } from '@/shared/matching';
-import { publicHttpsUrl } from '@/shared/developer-schema';
 import type { ChatMarketplaceResponse } from '@/shared/marketplace';
 import { projectDraftSchema, projectProfileSchema } from '@/shared/project-schema';
 export { projectDraftSchema, projectProfileSchema } from '@/shared/project-schema';
@@ -102,6 +101,5 @@ export const chatMarketplaceSchema = z.object({
     verifiedCases: number, relevantCases: number, reasons: strings,
     skills: strings, integrations: strings,
     verifiedIndustries: z.array(z.enum(Object.keys(industries) as (keyof typeof industries)[])),
-    contactUrl: publicHttpsUrl.optional(),
   })).max(10),
 }) satisfies z.ZodType<ChatMarketplaceResponse>;

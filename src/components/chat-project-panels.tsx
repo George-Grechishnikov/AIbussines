@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from 'react';
-import { ArrowUpRight, BadgeCheck, FileText, MessageSquare, Star, Store, X } from 'lucide-react';
+import { BadgeCheck, FileText, MessageSquare, Star, Store, X } from 'lucide-react';
 import type { ChatMarketplaceResponse } from '@/shared/marketplace';
 import { formats, industries } from '@/shared/matching';
 import { decimal, rubles, type ChatPassport } from '@/lib/client/diagnostic';
@@ -98,11 +98,7 @@ function CandidateCard({ candidate, featured, favorite, selected, toggleFavorite
       <button type="button" className={selected ? 'button button-outline' : 'button button-primary'} aria-pressed={selected} onClick={choose}>
         {selected ? 'Выбран' : 'Выбрать'}
       </button>
-      {candidate.contactUrl && <a className="button button-outline" href={candidate.contactUrl} target="_blank" rel="noopener noreferrer">
-        Связаться <ArrowUpRight size={16} aria-hidden="true" />
-      </a>}
     </div>
-    {!candidate.contactUrl && <small>Исполнитель пока не добавил контакт.</small>}
   </article>;
 }
 

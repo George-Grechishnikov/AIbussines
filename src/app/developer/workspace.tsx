@@ -36,7 +36,6 @@ function Summary({ item }: { item: ProfileRecord | CaseRecord }) {
         <dt>Интеграции</dt><dd>{info.integrations.join(", ") || "Не указаны"}</dd>
         <dt>Внедрение</dt><dd>{info.setupPrice.toLocaleString("ru-RU")} ₽ · {info.deliveryDays} дн.</dd>
         <dt>Поддержка</dt><dd>{info.support ? "Есть" : "Нет"}</dd>
-        <dt>Связь</dt><dd>{info.contactUrl ? <a href={info.contactUrl} target="_blank" rel="noopener noreferrer">{info.contactUrl}</a> : "Ссылка не указана"}</dd>
       </dl>
     </> : <>
       <h2>{info.title}</h2><p>{info.contribution}</p>
@@ -176,7 +175,7 @@ export function Workspace({ account, loginStatus }: { account: Account | null; l
     });
   }
 
-  const editorProps = { busy, onDirty: () => setDirty(true),
+  const editorProps = { allowExamples: demo || process.env.NODE_ENV === "development", busy, onDirty: () => setDirty(true),
     cancel: record || !isProfile ? () => open(isProfile ? "profile" : current ? "case" : "cases", current?.id) : undefined };
   return <div className="dev-shell dev-work">
     <header className="dev-header">

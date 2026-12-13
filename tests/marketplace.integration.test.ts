@@ -162,7 +162,7 @@ describe.skipIf(!testDb)("Marketplace against PostgreSQL", () => {
       actors.push(id);
       await db.query("INSERT INTO rosa_users (id, github_id, github_login) VALUES ($1, $2, $3)", [id, id, `market-${index}`]);
       const details: DeveloperProfile = { ...profile, skills: [skill], setupPrice: index === 11 ? 999_999 : 30_000 + index * 3_000 };
-      if (index === 10) details.contactUrl = contacts;
+      if (index === 10) Object.assign(details, { contactUrl: contacts }); // Старый профиль до удаления поля.
       await db.query("INSERT INTO marketplace_profiles (user_id, details, status) VALUES ($1, $2, 'published')", [id, details]);
       if (index === 10) {
         confirmed = id;
@@ -174,8 +174,10 @@ describe.skipIf(!testDb)("Marketplace against PostgreSQL", () => {
     expect(output.status).toBe(200);
     const data: ChatMarketplaceResponse = await output.json();
     expect(data.matches).toHaveLength(10);
-    expect(data.matches[0]).toMatchObject({ id: confirmed, verification: "verified_relevant", verifiedIndustries: ["retail"], contactUrl: contacts });
-    expect(data.matches.slice(1).every(item => item.verification === "self_reported" && !item.contactUrl)).toBe(true);
+    expect(data.matches[0]).toMatchObject({ id: confirmed, verification: "verified_relevant", verifiedIndustries: ["retail"] });
+    expect(JSON.stringify(data)).not.toContain(contacts);
+    expect(data.matches.every(item => !("contactUrl" in item))).toBe(true);
+    expect(data.matches.slice(1).every(item => item.verification === "self_reported")).toBe(true);
     expect((await chatMatches(request(matchingPath, "POST", cookie, { ...body, input: { ...DEMO_INPUT, monthlyVolume: 100 } }))).status).toBe(422);
     const passport = await chatPassport(request(passportPath, "POST", cookie, body));
     expect(passport.status).toBe(200);
@@ -196,11 +198,17 @@ describe.skipIf(!testDb)("Marketplace against PostgreSQL", () => {
     ];
     for (const { owner, details } of profiles) {
       const route = "/api/marketplace/profile";
+      const withContact = { ...details, contactUrl: "https://example.org/contact" };
+      expect((await saveProfile(request(route, "PUT", owner.cookie, { details: withContact, revision: null }))).status).toBe(400);
       const save = await saveProfile(request(route, "PUT", owner.cookie, { details, revision: null }));
       expect(save.status).toBe(200);
       const draft: ProfileRecord = (await save.json()).profile;
+      await database().query("UPDATE marketplace_profiles SET details = $2 WHERE user_id = $1", [draft.id, withContact]);
+      const loaded = await getProfile(request(route, "GET", owner.cookie));
+      expect((await loaded.json()).profile.details).toEqual(details);
       const submit = await submitProfile(request(route, "POST", owner.cookie, { action: "submit", revision: draft.revision }));
       const pending: ProfileRecord = (await submit.json()).profile;
+      expect(pending.details).toEqual(details);
       const decision = { kind: "profile", approve: true, id: pending.id, revision: pending.revision };
       expect((await review(request("/api/marketplace/moderation", "POST", owner.cookie, decision))).status).toBe(403);
       expect((await review(request("/api/marketplace/moderation", "POST", admin.cookie, decision))).status).toBe(200);

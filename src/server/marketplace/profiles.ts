@@ -6,7 +6,8 @@ import { ApiFailure } from "@/server/http";
 import { submitCorrection } from "./reviews";
 import { database } from "./db";
 
-const profileColumns = 'user_id AS id, details, status, revision, review_note AS "reviewNote"';
+// Старые профили могут содержать ссылку для связи. Не отдаём её даже при смене статуса.
+const profileColumns = `user_id AS id, details - 'contactUrl' AS details, status, revision, review_note AS "reviewNote"`;
 const caseColumns = 'id, details, status, revision, review_note AS "reviewNote", experience_verified AS "experienceVerified", kpi_verified AS "kpiVerified"';
 
 function conflict() {
@@ -128,9 +129,9 @@ export async function moderate(reviewer: string, decision: ReviewRequest) {
   return { kind: decision.kind, case: changed(rows) };
 }
 
-export async function marketplaceCandidates(): Promise<(Contractor & Pick<DeveloperProfile, "summary" | "contactUrl">)[]> {
+export async function marketplaceCandidates(): Promise<(Contractor & Pick<DeveloperProfile, "summary">)[]> {
   const { rows } = await database().query<{ id: string; details: DeveloperProfile; cases: ContractorCase[] }>(
-    `SELECT p.user_id AS id, p.details, COALESCE((
+    `SELECT p.user_id AS id, p.details - 'contactUrl' AS details, COALESCE((
        SELECT jsonb_agg(jsonb_build_object(
          'industry', c.details->'industry', 'task', c.details->'task', 'result', c.details->'result',
          'verified', c.kpi_verified, 'experienceVerified', c.experience_verified

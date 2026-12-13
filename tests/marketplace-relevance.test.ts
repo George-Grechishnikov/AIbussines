@@ -45,8 +45,8 @@ describe("Подтверждённый опыт в чате", () => {
   it("отделяет подтверждение роли от KPI и раскрывает только публичные сведения", async () => {
     const matches = await compare([proof]);
     expect(matches[0]).toMatchObject({id:"z",verification:"verified_relevant",verifiedCases:0,
-      contactUrl:"https://example.org/contact",verifiedIndustries:["retail"]});
-    expect(JSON.stringify(matches)).not.toMatch(/private|paid|evidenceUrls|reviewNote|email/);
+      verifiedIndustries:["retail"]});
+    expect(JSON.stringify(matches)).not.toMatch(/private|paid|evidenceUrls|reviewNote|email|contactUrl|example\.org\/contact/);
     expect((await compare([{...proof,verified:true}]))[0].verifiedCases).toBe(1);
   });
 

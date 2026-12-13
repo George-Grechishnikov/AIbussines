@@ -102,7 +102,6 @@ export async function matchChatProject(data: CreateMarketplacePassport): Promise
         ...match,
         summary: candidate.summary, skills: candidate.skills, integrations: candidate.integrations,
         verifiedIndustries: Array.from(new Set(candidate.cases.map(item => item.industry))),
-        contactUrl: candidate.contactUrl,
       };
     }),
     reasons: ranking.matches.length ? [] : catalog.length ? ["Нет исполнителей, подходящих под требования проекта."] :
