@@ -36,6 +36,7 @@ const assumptionSchema = z.strictObject({
 
 export const analysisInputSchema = z.strictObject({
   effects: z.array(z.strictObject({
+    estimated: z.array(z.enum(['automation', 'ai'])).max(2).optional(),
     kind: z.enum(Object.keys(effectLabels) as (keyof typeof effectLabels)[]), baseline: nonnegative, automation: nonnegative,
     ai: nonnegative, unitValue: money,
   })).max(7).refine(validEffects).optional(),

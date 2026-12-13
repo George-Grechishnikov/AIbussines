@@ -1,7 +1,8 @@
+import { breakEvenText } from './break-even';
 import { effectPerItem } from "./economics";
 import type { AnalysisInput, AnalysisResult, Variant } from "../shared/contracts";
 import type { assessReadiness } from "./readiness";
-import { effectLabels } from "../shared/effects";
+import { effectLabels, estimateLevel } from "../shared/effects";
 import { modelBaseline, modelScenarios } from "./scenarios";
 
 type InvestmentStrategy = "automation" | "ai";
@@ -47,8 +48,18 @@ function assessInvestment(
     return { label: effectLabels[effect.kind], perItem: effectPerItem(effect, strategy) };
   });
   const extraPerItem = contributions.reduce((sum, item) => sum + item.perItem, 0);
+  const estimated = input.effects?.filter(effect => effect.estimated?.includes(strategy)) ?? [];
+  function scenarioExtra(share: number) {
+    let perItem = extraPerItem;
+    for (const effect of estimated) {
+      const level = estimateLevel(effect.kind, effect.baseline, share);
+      perItem += effectPerItem({ ...effect, [strategy]: level }, strategy) - effectPerItem(effect, strategy);
+    }
+    return perItem * input.monthlyVolume;
+  }
   const scenarios = modelScenarios(
     currentMonthlyLabor, input.realizationFactor, assumption, extraPerItem * input.monthlyVolume,
+    scenarioExtra(0.1), scenarioExtra(0.5),
   );
   const meetsQuality = assumption.qualityMeetsTarget;
   const withinBudget = assumption.setupCost <= input.budget;
@@ -81,6 +92,8 @@ function assessInvestment(
   for (const item of contributions) {
     reasons.push(`${item.label} — ${rubles(item.perItem * input.monthlyVolume)} в месяц.`);
   }
+  reasons.push(breakEvenText(input, strategy));
+  if (estimated.length) reasons.push('Гипотеза для неизвестного прогноза — 10%, 30% и 50% от доступного улучшения. Проверьте на пилоте.');
   const firstProfitableVolume = minimumVolume(input, strategy, extraPerItem);
   const variant = { strategy, ...scenarios, eligible, reasons, firstProfitableVolume };
   // Подготовка имеет смысл, если после устранения блокеров вариант можно рекомендовать.

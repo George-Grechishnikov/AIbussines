@@ -32,6 +32,7 @@ export const assumptionsSchema = z.object({
 
 export const inputSchema = assumptionsSchema.extend({
   effects: z.array(z.object({
+    estimated: z.array(z.enum(['automation', 'ai'])).max(2).optional(),
     kind: z.enum(Object.keys(effectLabels) as (keyof typeof effectLabels)[]),
     baseline: number, automation: number, ai: number, unitValue: number,
   })).max(7).refine(validEffects).optional(),

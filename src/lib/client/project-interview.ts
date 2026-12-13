@@ -1,3 +1,4 @@
+import { breakEven } from '@/core/break-even';
 import type { Report } from './diagnostic';
 import { formats, industries, metrics, taskMetrics, tasks, type ProjectProfile } from '@/shared/matching';
 import { projectQuestions } from '@/shared/project-fields';
@@ -47,9 +48,16 @@ export function projectStep(project: Partial<ProjectProfile>, report?: Report | 
   }
   const forecast = key === 'target' && project.task ? forecastTarget(project.task, report) : undefined;
   const suggestion = forecast ? metrics[forecast.metric].label + ' ' + forecast.percent + '%' : undefined;
-  const question = suggestion
+  const strategy = report?.result.recommendation;
+  const minimum = key === 'target' && report && (strategy === 'automation' || strategy === 'ai')
+    ? breakEven(report.input, strategy).timePercent : null;
+  const threshold = minimum ? metrics.timeReduction.label + ' ' + minimum + '%' : undefined;
+  const prompt = suggestion
     ? 'В расчёте для выбранного варианта прогнозируется «' + suggestion + '». Взять этот ориентир для подбора или указать другую цель?'
     : projectQuestions[key] + (key === 'target' ? ' Выберите метрику и допишите процент.' : '');
+  const question = threshold
+    ? 'Для окупаемости за год при остальных базовых допущениях достаточно сократить время на ' + minimum + '%. Можно выбрать этот порог или задать другую цель.' + (suggestion ? ' Прогноз по другому показателю — «' + suggestion + '».' : '')
+    : prompt;
   function answer(text: string) {
     const label = [...options.keys()].find(item => item.toLowerCase() === text.toLowerCase());
     let value = label ? options.get(label) : undefined;
@@ -65,5 +73,6 @@ export function projectStep(project: Partial<ProjectProfile>, report?: Report | 
   }
   const choices = [...options.keys()];
   if (suggestion) choices.unshift(suggestion);
-  return { key, question, choices, answer, suggestion };
+  if (threshold) choices.unshift(threshold);
+  return { key, question, choices, answer, suggestion, threshold };
 }

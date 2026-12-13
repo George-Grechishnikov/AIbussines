@@ -2,6 +2,7 @@
 
 import { recognizer, useConversation, type Speech } from './use-conversation';
 import { speechError } from '@/lib/client/local-speech';
+import { breakEvenText } from '@/core/break-even';
 import { lossBreakdown, lossAnswer, lossReview, lossStep, suggestedKinds } from '@/lib/client/loss-interview';
 import { effectLabels } from '@/shared/effects';
 import { followUp } from '@/lib/client/dialogue';
@@ -129,7 +130,7 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
     const updated = { ...next, messages };
     const review = reviewReady(next) && !next.report && !next.lossDraft;
     if (review && !next.effects?.length && next.projectDraft.task) {
-      messages[messages.length - 1].content += '\nМожно также оценить «' + effectLabels[suggestedKinds(next)[0]] + '». Если прогноза нет, подтвердите расчёт только по времени сотрудников.';
+      messages[messages.length - 1].content += '\nМожно также оценить «' + effectLabels[suggestedKinds(next)[0]] + '». Если не знаете будущие показатели, я покажу три сценария.';
     }
     voice.reply(review ? question + ' ' + reviewText(next.draft) + ' ' + lossReview(next.effects) + '. Для расчёта скажите «Подтверждаю расчёт».' : question);
     keep(updated);
@@ -177,7 +178,9 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
         return;
       }
       setText('');
-      record(updated, lossStep(updated)?.question ?? promptFor(updated));
+      const skipped = !updated.lossDraft && !updated.effects;
+      const note = skipped ? 'Без исходного показателя и цены рассчитаю окупаемость по экономии времени. ' : '';
+      record(updated, note + (lossStep(updated)?.question ?? promptFor(updated)));
       return;
     }
     if (projectQuestion) {
@@ -310,7 +313,17 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
       const updated = record({ ...session, report, simulation: null, marketplace: undefined,
         messages: [...session.messages, { role: 'user', content: 'Подтверждаю расчёт' }] },
         [recommendationTitles[result.recommendation], value, result.reasons[0],
-          lossBreakdown(input.monthlyVolume, input.effects)].filter(Boolean).join('\n'));
+          lossBreakdown(input.monthlyVolume, input.effects),
+          ...(['automation', 'ai'] as const).map(strategy => {
+            const variant = result.variants.find(item => item.strategy === strategy);
+            const estimated = input.effects?.some(effect => effect.estimated?.includes(strategy));
+            const range = estimated && variant
+              ? ' Гипотезы чистого эффекта за год от осторожной до оптимистичной — ' +
+                [variant.conservative, variant.base, variant.optimistic].map(item => rubles.format(item.netYear)).join(' / ') + '.'
+              : '';
+            const name = strategy === 'automation' ? 'Обычная автоматизация' : 'ИИ';
+            return name + ' · ' + breakEvenText(input, strategy) + range;
+          })].filter(Boolean).join('\n'));
       setShowComparison(false);
       await buildPassport(updated, report, controller.signal);
     } catch (error) {
@@ -578,7 +591,7 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
           {session.discovery && <button onClick={() => void send('Перейдём к цифрам')}>Перейти к цифрам</button>}
           {asksGoal(session) && <button onClick={() => void send(skip)}>{skip}</button>}
           {!asksGoal(session) && !session.discovery && question.choices.map(choice => <button key={choice} onClick={() => {
-            if (projectQuestion?.key === 'target' && choice !== projectQuestion.suggestion) {
+            if (projectQuestion?.key === 'target' && choice !== projectQuestion.suggestion && choice !== projectQuestion.threshold) {
               setText(choice + ' ');
               field.current?.focus();
             } else void send(choice);

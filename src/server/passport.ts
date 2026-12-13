@@ -1,4 +1,5 @@
 import "server-only";
+import { breakEvenText } from "@/core/break-even";
 import type { Effect } from "@/shared/effects";
 import { matchContractors } from "@/core/matching";
 import type { AnalysisInput, AnalysisResult, Passport, PassportResponse, Solution } from "@/shared/contracts";
@@ -26,7 +27,7 @@ function effectKpi(effect: Effect, strategy: "ai" | "automation"): Passport["kpi
   return {
     name,
     baseline: measure(effect.baseline),
-    target: measure(effect[strategy]) + " (прогноз)",
+    target: measure(effect[strategy]) + (effect.estimated?.includes(strategy) ? " (сценарная гипотеза Росы)" : " (прогноз)"),
     verification: `Сравнить одинаковые объёмы до и после пилота. Проверить оценку в ${format(effect.unitValue)} ${price}. Изменение уже учтено в чистом эффекте.`,
   };
 }
@@ -118,6 +119,12 @@ export function createPassport(
           ? "Проверить указанную долю ошибок на контрольной выборке."
           : "Исходная доля ошибок не измерена в этой модели; требуется замер.", target: "Предлагаемый критерий: качество не ниже текущего. Порог согласовать до пилота.", verification: "Ручная оценка одинаковой выборки по согласованному чеклисту; фиксировать ошибки и доработки." },
         { name: "Чистый месячный эффект", baseline: "Текущий процесс — точка сравнения.", target: `${format(variant.base.netMonthly)} ₽/месяц (прогноз Core)`, verification: "Сопоставить фактические затраты пилота и реализованное высвобождение труда. Прогноз не гарантирует денежной прибыли." },
+        {
+          name: "Порог окупаемости за 12 месяцев",
+          baseline: `Внедрение — ${format(assumption.setupCost)} ₽, обслуживание — ${format(assumption.monthlyCost)} ₽ в месяц.`,
+          target: breakEvenText(input, strategy),
+          verification: "Сравните показатели до и после пилота при одинаковом объёме. За 12 месяцев экономия и дополнительная маржа должны покрыть внедрение и все регулярные расходы. При изменении цены пересчитайте порог.",
+        },
         ...(input.effects ?? []).map(effect => effectKpi(effect, strategy)),
         ...(project ? [projectKpi(project)] : []),
       ],
@@ -127,6 +134,12 @@ export function createPassport(
         `Сокращение времени: ${format(variant.base.reduction * 100)}%; реализация экономического эффекта: ${format(input.realizationFactor * 100)}%.`,
         `Прогноз чистого эффекта первого года: ${format(variant.base.netYear)} ₽.`,
         ...(project ? ["Если цена внедрения у исполнителя отличается от расчётной, повторите анализ с уточнённой суммой."] : []),
+        ...(input.effects ?? []).filter(effect => effect.estimated?.includes(strategy)).map(effect => {
+          const basis = effect.kind === "conversion"
+            ? "от разницы между текущей конверсией и 100%"
+            : "от текущего значения показателя";
+          return `${effectUnits[effect.kind][0]} — сценарная гипотеза Росы. Улучшение на 10%, 30% и 50% ${basis} в консервативном, базовом и оптимистичном сценариях соответственно. Проверьте гипотезу на пилоте.`;
+        }),
         ...result.reasons,
       ],
       exclusions: [

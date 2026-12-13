@@ -48,3 +48,13 @@ it('предлагает сокращение пробега только пос
   expect(question?.suggestion).toBe('Сокращение пробега 20%');
   expect(question?.answer(question.suggestion!)?.target).toEqual({ metric: 'mileageReduction', percent: 20 });
 });
+
+it('сохраняет гипотезу, а после исправления использует введённый прогноз', () => {
+  let session = start;
+  for (const answer of ['Возврат потерянных продаж', '10%', 'не знаю', 'Назад', '9%', 'Не знаю, рассчитай сценарии', '500']) {
+    session = sessionSchema.parse(lossAnswer(session, answer));
+  }
+  expect(session.effects?.[0].estimated).toEqual(['ai']);
+  expect(session.effects?.[0].automation).toBe(0.09);
+  expect(session.effects?.[0].ai).toBeCloseTo(0.07);
+});
