@@ -25,7 +25,7 @@ function Status({ record }: { record: ProfileRecord | CaseRecord }) {
 function Summary({ item }: { item: ProfileRecord | CaseRecord }) {
   const info = item.details;
   return <div className="dev-summary">
-    {item.reviewNote && <div className="dev-note"><strong>Комментарий модератора</strong><p>{item.reviewNote}</p></div>}
+    {item.reviewNote && item.reviewNote !== "Демонстрационная модерация" && <div className="dev-note"><strong>Комментарий модератора</strong><p>{item.reviewNote}</p></div>}
     {"name" in info ? <>
       <h2>{info.name}</h2><p>{info.summary}</p>
       <dl>
@@ -52,7 +52,7 @@ function Summary({ item }: { item: ProfileRecord | CaseRecord }) {
   </div>;
 }
 
-export function Workspace({ account, loginStatus }: { account: Account | null; loginStatus?: string }) {
+export function Workspace({ account, loginStatus, localPreview = false }: { localPreview?: boolean; account: Account | null; loginStatus?: string }) {
   const demo = !account;
   const [profile, setProfile] = useState(account?.profile ?? null);
   const [cases, setCases] = useState(account?.cases ?? []);
@@ -69,7 +69,26 @@ export function Workspace({ account, loginStatus }: { account: Account | null; l
   const record = isProfile ? profile : current;
   const form = (isProfile || screen === "case") && (!record || editing);
   const canSubmit = record && ["draft", "rejected", "paused"].includes(record.status);
+  const quickReview = demo || (localPreview && profile?.details.name.startsWith("Демо · "));
   const approved = cases.filter(item => item.experienceVerified).length;
+
+  useEffect(() => {
+    if (!quickReview || profile?.status !== "pending" || busy) return;
+    let cancelled = false;
+    async function check(submitted: ProfileRecord) {
+      try {
+        const updated: ProfileRecord | null = demo
+          ? { ...submitted, status: "published", revision: submitted.revision + 1, reviewNote: "Демонстрационная модерация" }
+          : (await send<{ profile: ProfileRecord | null }>("marketplace/profile", "GET")).profile;
+        if (cancelled || !updated) return;
+        setProfile(current => current?.revision === submitted.revision ? updated : current);
+      } catch {
+        if (!cancelled) setError(new RequestError(0, "Не удалось обновить статус. Нажмите «Обновить данные»."));
+      }
+    }
+    const timer = window.setTimeout(() => void check(profile), 2000);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [profile, quickReview, demo, busy]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -145,7 +164,7 @@ export function Workspace({ account, loginStatus }: { account: Account | null; l
         const updated: ProfileRecord = demo ? { ...profile, revision: revision + 1, status: canSubmit ? "pending" : "paused" } :
           (await send<{ profile: ProfileRecord }>("marketplace/profile", "POST", { action: canSubmit ? "submit" : "pause", revision })).profile;
         setProfile(updated);
-        open("profile", undefined, false, notice);
+        open("profile", undefined, false, quickReview && canSubmit ? "" : notice);
       } else if (current) {
         const updated: CaseRecord = demo ? { ...current, revision: revision + 1, status: canSubmit ? "pending" : "draft" } :
           (await send<{ case: CaseRecord }>("marketplace/cases", "PATCH", { id: current.id, action: canSubmit ? "submit" : "withdraw", revision })).case;
@@ -200,6 +219,10 @@ export function Workspace({ account, loginStatus }: { account: Account | null; l
           {record && <Status record={record} />}
           {!form && !demo && <button className="dev-refresh" disabled={busy} onClick={refresh} aria-label="Обновить данные" title="Обновить данные"><RefreshCw size={18}/></button>}
         </div>
+        {isProfile && !form && quickReview && profile?.status === "pending" &&
+          <p className="dev-success" role="status">Демо · Проверяем профиль…</p>}
+        {isProfile && !form && profile?.status === "published" && profile.reviewNote === "Демонстрационная модерация" &&
+          <p className="dev-success" role="status">Демо · Профиль одобрен и опубликован. Теперь можно добавить кейс.</p>}
         {message && <p className="dev-success" role="status">{message}</p>}
         {error && <div className="dev-alert" role="alert" id="dev-error">
           {error.message} {error.status === 401 ? <a href="/developer">Войти заново</a>
@@ -242,7 +265,7 @@ export function Workspace({ account, loginStatus }: { account: Account | null; l
           <ShieldCheck size={25} />
           <h2>{isProfile ? "Как попасть в подбор" : "Что проверяет Роса"}</h2>
           {isProfile ? <p>
-            {profile?.status === "pending" ? "Профиль у модератора. Пока идёт проверка, можно добавить кейсы."
+            {profile?.status === "pending" && quickReview ? "В демонстрационном режиме проверка займёт около двух секунд." : profile?.status === "pending" ? "Профиль у модератора. Пока идёт проверка, можно добавить кейсы."
               : profile?.status === "published" ? "Ваш профиль участвует в подборе. Роса сравнивает навыки, стоимость и сроки с требованиями каждого проекта."
               : "Отправьте профиль на проверку. После публикации Роса сопоставит ваши навыки, стоимость и сроки с требованиями проекта."}
           </p> : <p>Модератор проверит ваш вклад по ссылкам. Для подтверждения результата приложите материалы с замерами.</p>}

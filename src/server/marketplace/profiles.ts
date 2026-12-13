@@ -18,7 +18,31 @@ function changed<T>(rows: T[]) {
   return rows[0]!;
 }
 
+export function demoModerationEnabled(): boolean {
+  if (process.env.NODE_ENV !== "development") return false;
+  const url = URL.parse(process.env.DATABASE_URL ?? "");
+  return !!url && ["postgres:", "postgresql:"].includes(url.protocol)
+    && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+    && !url.search && /^\/rosa_[a-z0-9_]*local$/.test(url.pathname);
+}
+
 export async function getProfile(owner: string) {
+  // Демо завершается при чтении, даже если страницу перезагрузили.
+  // Смена статуса или версии после отправки отменяет прежнюю проверку.
+  if (demoModerationEnabled()) {
+    const { rows } = await database().query<ProfileRecord>(
+      `UPDATE marketplace_profiles AS p
+       SET status = 'published', revision = p.revision + 1, updated_at = now(),
+           reviewed_by = NULL, review_note = 'Демонстрационная модерация'
+       WHERE p.user_id = $1 AND p.status = 'pending'
+         AND p.details->>'name' LIKE 'Демо · %'
+         AND p.updated_at <= now() - interval '1.5 seconds'
+         AND p.revision = (SELECT revision FROM marketplace_profiles WHERE user_id = $1)
+         AND current_database() ~ '^rosa_[a-z0-9_]*local$'
+       RETURNING ${profileColumns}`, [owner],
+    );
+    if (rows[0]) return rows[0];
+  }
   const { rows } = await database().query<ProfileRecord>(
     `SELECT ${profileColumns} FROM marketplace_profiles WHERE user_id = $1`, [owner],
   );
