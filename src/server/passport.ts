@@ -1,4 +1,5 @@
 import "server-only";
+import type { Effect } from "@/shared/effects";
 import { matchContractors } from "@/core/matching";
 import type { AnalysisInput, AnalysisResult, Passport, PassportResponse, Solution } from "@/shared/contracts";
 import { formats, industries, metrics, tasks } from "@/shared/matching";
@@ -8,6 +9,27 @@ import { runAnalysis } from "./analysis";
 import { selectSolutions } from "./catalog";
 
 const format = (value: number) => value.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+
+const effectUnits: Record<Effect["kind"], [string, string, string]> = {
+  lostSales: ["Доля потерянных продаж", "%", "₽ маржи за продажу"],
+  conversion: ["Конверсия в продажу", "%", "₽ маржи за продажу"],
+  defects: ["Доля брака", "%", "₽ за единицу брака"],
+  errors: ["Доля ошибок", "%", "₽ за ошибку"],
+  waste: ["Доля списаний", "%", "₽ за случай списания"],
+  downtime: ["Простой", "ч на операцию", "₽/ч"],
+  distance: ["Пробег", "км на операцию", "₽/км"],
+};
+
+function effectKpi(effect: Effect, strategy: "ai" | "automation"): Passport["kpis"][number] {
+  const [name, unit, price] = effectUnits[effect.kind];
+  const measure = (value: number) => unit === "%" ? format(value * 100) + "%" : format(value) + " " + unit;
+  return {
+    name,
+    baseline: measure(effect.baseline),
+    target: measure(effect[strategy]) + " (прогноз)",
+    verification: `Сравнить одинаковые объёмы до и после пилота. Проверить оценку в ${format(effect.unitValue)} ${price}. Изменение уже учтено в чистом эффекте.`,
+  };
+}
 
 function contractorRequirements(project: ProjectProfile): string[] {
   const requirements = [
@@ -92,8 +114,11 @@ export function createPassport(
       ],
       kpis: [
         { name: "Время обработки операции", baseline: `${format(input.minutesPerItem)} мин`, target: `${format(targetMinutes)} мин (прогноз)`, verification: "Замерить среднее время на согласованной выборке до и после пилота, включая ручную проверку." },
-        { name: "Качество результата", baseline: "Исходная доля ошибок не измерена в этой модели; требуется замер.", target: "Предлагаемый критерий: качество не ниже текущего. Порог согласовать до пилота.", verification: "Ручная оценка одинаковой выборки по согласованному чеклисту; фиксировать ошибки и доработки." },
+        { name: "Качество результата", baseline: input.effects?.some(effect => effect.kind === "errors")
+          ? "Проверить указанную долю ошибок на контрольной выборке."
+          : "Исходная доля ошибок не измерена в этой модели; требуется замер.", target: "Предлагаемый критерий: качество не ниже текущего. Порог согласовать до пилота.", verification: "Ручная оценка одинаковой выборки по согласованному чеклисту; фиксировать ошибки и доработки." },
         { name: "Чистый месячный эффект", baseline: "Текущий процесс — точка сравнения.", target: `${format(variant.base.netMonthly)} ₽/месяц (прогноз Core)`, verification: "Сопоставить фактические затраты пилота и реализованное высвобождение труда. Прогноз не гарантирует денежной прибыли." },
+        ...(input.effects ?? []).map(effect => effectKpi(effect, strategy)),
         ...(project ? [projectKpi(project)] : []),
       ],
       assumptions: [

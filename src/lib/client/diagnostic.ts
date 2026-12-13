@@ -1,3 +1,4 @@
+import { lossDraftSchema } from './loss-interview';
 import { z } from 'zod';
 import { DEMO_INPUT, type AnalysisInput, type Draft, type Readiness } from '@/shared/contracts';
 import { DIAGNOSTIC_FIELDS, getDiagnosticFieldLabel } from '@/shared/diagnostic-fields';
@@ -77,6 +78,8 @@ const chatPassportSchema = z.object({
 
 export const sessionSchema = z.object({
   chatId: z.uuid().optional(),
+  effects: inputSchema.shape.effects,
+  lossDraft: lossDraftSchema.optional(),
   introduction: z.enum(['meet', 'skip']).optional(),
   context: z.string().optional(),
   objective: z.string().optional(),

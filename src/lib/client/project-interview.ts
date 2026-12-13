@@ -1,10 +1,26 @@
+import type { Report } from './diagnostic';
 import { formats, industries, metrics, taskMetrics, tasks, type ProjectProfile } from '@/shared/matching';
 import { projectQuestions } from '@/shared/project-fields';
 import { projectDraftSchema } from '@/shared/project-schema';
 
 const yesNo = { Да: true, Нет: false };
 
-export function projectStep(project: Partial<ProjectProfile>) {
+// Предлагаем только сопоставимые KPI. Доля пропущенного брака не равна полноте обнаружения.
+function forecastTarget(task: ProjectProfile['task'], report?: Report | null) {
+  const strategy = report?.result.recommendation;
+  if (!report || (strategy !== 'ai' && strategy !== 'automation')) return;
+  for (const effect of report.input.effects ?? []) {
+    if (effect.kind === 'errors' && taskMetrics[task].includes('errorRate')) {
+      return { metric: 'errorRate', percent: Number((effect[strategy] * 100).toFixed(4)) } as const;
+    }
+    if (effect.kind === 'distance' && task === 'routing' && effect.baseline > effect[strategy]) {
+      const percent = 100 * (effect.baseline - effect[strategy]) / effect.baseline;
+      return { metric: 'mileageReduction', percent: Number(percent.toFixed(4)) } as const;
+    }
+  }
+}
+
+export function projectStep(project: Partial<ProjectProfile>, report?: Report | null) {
   const keys = Object.keys(projectQuestions) as (keyof ProjectProfile)[];
   const key = keys.find(key => project[key] === undefined);
   if (!key) return;
@@ -29,7 +45,11 @@ export function projectStep(project: Partial<ProjectProfile>) {
     case 'sites': for (const n of [1, 2, 5]) options.set(String(n), n); break;
     default: for (const [label, value] of Object.entries(yesNo)) options.set(label, value);
   }
-  const question = projectQuestions[key] + (key === 'target' ? ' Выберите метрику и допишите процент.' : '');
+  const forecast = key === 'target' && project.task ? forecastTarget(project.task, report) : undefined;
+  const suggestion = forecast ? metrics[forecast.metric].label + ' ' + forecast.percent + '%' : undefined;
+  const question = suggestion
+    ? 'В расчёте для выбранного варианта прогнозируется «' + suggestion + '». Взять этот ориентир для подбора или указать другую цель?'
+    : projectQuestions[key] + (key === 'target' ? ' Выберите метрику и допишите процент.' : '');
   function answer(text: string) {
     const label = [...options.keys()].find(item => item.toLowerCase() === text.toLowerCase());
     let value = label ? options.get(label) : undefined;
@@ -43,5 +63,7 @@ export function projectStep(project: Partial<ProjectProfile>) {
     const parsed = projectDraftSchema.safeParse({ ...project, [key!]: value });
     if (parsed.success) return parsed.data;
   }
-  return { key, question, choices: [...options.keys()], answer };
+  const choices = [...options.keys()];
+  if (suggestion) choices.unshift(suggestion);
+  return { key, question, choices, answer, suggestion };
 }

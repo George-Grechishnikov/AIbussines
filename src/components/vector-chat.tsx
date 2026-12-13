@@ -2,6 +2,8 @@
 
 import { recognizer, useConversation, type Speech } from './use-conversation';
 import { speechError } from '@/lib/client/local-speech';
+import { lossBreakdown, lossAnswer, lossReview, lossStep, suggestedKinds } from '@/lib/client/loss-interview';
+import { effectLabels } from '@/shared/effects';
 import { followUp } from '@/lib/client/dialogue';
 import { ChatVortex } from './chat-vortex';
 import { Brand, BrandMark } from './brand';
@@ -71,9 +73,10 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
   const voice = useConversation(send, setNotice, busy || calculating || matching || passportWaiting, localSpeech, neuralVoice);
   const active = session.messages.some(message => message.role === 'user') || !!session.draft.process;
   const step = nextStep(session);
-  const projectQuestion = session.collectingProject ? projectStep(session.projectDraft) : undefined;
-  const question = projectQuestion ?? step;
-  const ready = reviewReady(session) && !session.report;
+  const projectQuestion = session.collectingProject ? projectStep(session.projectDraft, session.simulation ?? session.report) : undefined;
+  const losses = reviewReady(session) && !session.report ? lossStep(session) : undefined;
+  const question = projectQuestion ?? losses ?? step;
+  const ready = reviewReady(session) && !session.report && !losses;
   const currentReport = session.simulation ?? session.report;
   const currentKey = currentReport ? reportKey(currentReport) : undefined;
   const canMatch = projectCanRun(currentReport);
@@ -124,8 +127,11 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
     setRetry(null);
     const messages: ChatMessage[] = [...next.messages, { role: 'assistant' as const, content: question }].slice(-100);
     const updated = { ...next, messages };
-    const review = reviewReady(next) && !next.report;
-    voice.reply(review ? question + ' ' + reviewText(next.draft) + '. Для расчёта скажите «Подтверждаю расчёт».' : question);
+    const review = reviewReady(next) && !next.report && !next.lossDraft;
+    if (review && !next.effects?.length && next.projectDraft.task) {
+      messages[messages.length - 1].content += '\nМожно также оценить «' + effectLabels[suggestedKinds(next)[0]] + '». Если прогноза нет, подтвердите расчёт только по времени сотрудников.';
+    }
+    voice.reply(review ? question + ' ' + reviewText(next.draft) + ' ' + lossReview(next.effects) + '. Для расчёта скажите «Подтверждаю расчёт».' : question);
     keep(updated);
     setNotice('');
     return updated;
@@ -164,6 +170,16 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
     setRetry(null);
     setNotice('');
     setMenu(false);
+    if (losses) {
+      const updated = lossAnswer(pending, content);
+      if (!updated) {
+        setNotice(session.lossDraft?.kind ? 'Введите одно неотрицательное число в указанных единицах. Проценты — от 0 до 100.' : 'Выберите показатель кнопкой под вопросом.');
+        return;
+      }
+      setText('');
+      record(updated, lossStep(updated)?.question ?? promptFor(updated));
+      return;
+    }
     if (projectQuestion) {
       const profile = projectQuestion.answer(content);
       if (profile) {
@@ -276,7 +292,7 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
 
   async function calculate() {
     setRetry(null);
-    const parsed = inputSchema.safeParse({ ...session.draft, ...session.assumptions });
+    const parsed = inputSchema.safeParse({ ...session.draft, ...session.assumptions, effects: session.effects });
     if (!parsed.success || busy || calculating || matching || passportWaiting || !ready) return;
     const controller = new AbortController();
     task.current = controller;
@@ -293,7 +309,8 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
         ? 'Чистый эффект за первый год — ' + rubles.format(selected.base.netYear) + '.' : '';
       const updated = record({ ...session, report, simulation: null, marketplace: undefined,
         messages: [...session.messages, { role: 'user', content: 'Подтверждаю расчёт' }] },
-        [recommendationTitles[result.recommendation], value, result.reasons[0]].filter(Boolean).join('\n'));
+        [recommendationTitles[result.recommendation], value, result.reasons[0],
+          lossBreakdown(input.monthlyVolume, input.effects)].filter(Boolean).join('\n'));
       setShowComparison(false);
       await buildPassport(updated, report, controller.signal);
     } catch (error) {
@@ -329,7 +346,7 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
   }
 
   async function resolveRequirements(snapshot: WizardSession, projectDraft: Partial<ProjectProfile>) {
-    const next = projectStep(projectDraft);
+    const next = projectStep(projectDraft, snapshot.simulation ?? snapshot.report);
     if (next) {
       record({ ...snapshot, projectDraft, collectingProject: true }, next.question);
       return;
@@ -353,7 +370,7 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
       return;
     }
     openTab('chat');
-    const next = projectStep(session.projectDraft);
+    const next = projectStep(session.projectDraft, session.simulation ?? session.report);
     if (next) record({ ...session, collectingProject: true }, next.question);
     else void resolveRequirements(session, session.projectDraft);
   }
@@ -554,13 +571,14 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
         {busy && <div className="assistant"><BrandMark />Изучаю задачу…</div>}
         {ready && !busy && <div className="review-facts">
           <strong>Исходные данные</strong>{session.companyName && session.companyName + '\n'}{reviewText(session.draft)}
+          {session.effects?.length && <pre style={{whiteSpace:'pre-wrap', font:'inherit'}}>{lossReview(session.effects)}</pre>}
           <small>Прогнозные ставки взяты из демо-кейса. Проверьте их в показателях.</small>
         </div>}
         {active && !busy && !calculating && !matching && !passportWaiting && !listening && <div className="answers">
           {session.discovery && <button onClick={() => void send('Перейдём к цифрам')}>Перейти к цифрам</button>}
           {asksGoal(session) && <button onClick={() => void send(skip)}>{skip}</button>}
           {!asksGoal(session) && !session.discovery && question.choices.map(choice => <button key={choice} onClick={() => {
-            if (projectQuestion?.key === 'target') {
+            if (projectQuestion?.key === 'target' && choice !== projectQuestion.suggestion) {
               setText(choice + ' ');
               field.current?.focus();
             } else void send(choice);
@@ -569,6 +587,11 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
             const draft = { ...session.draft, readiness: EMPTY_DRAFT.readiness };
             advance({ ...session, draft, skipped: [] });
           }}>Уточнить готовность</button>}
+          {ready && <button onClick={() => {
+            const next = { ...session, lossDraft: {} };
+            record(next, lossStep(next)!.question);
+          }}>{session.effects?.length ? 'Изменить показатель' : 'Учесть потери или рост продаж'}</button>}
+          {ready && session.effects?.length && <button onClick={() => advance({ ...session, effects: undefined })}>Убрать показатель</button>}
           {ready && <button className="primary-answer" onClick={calculate}>Подтвердить и рассчитать</button>}
           {session.report && !projectQuestion && <>
             <a href="/entrepreneur?save=1" className="button button-primary">Сохранить в компании</a>

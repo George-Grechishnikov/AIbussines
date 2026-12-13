@@ -1,3 +1,4 @@
+import type { Effect } from "../shared/effects";
 import type { AnalysisInput, Assumption, Scenario } from "../shared/contracts";
 
 const MINUTES_PER_HOUR = 60;
@@ -32,4 +33,13 @@ export function calculateEconomics(
   }
 
   return { reduction, grossMonthly, netMonthly, netYear, roi, paybackMonths };
+}
+
+
+// Изменение маржи или потерь на одну операцию. Отрицательный эффект сохраняем.
+export function effectPerItem(effect: Effect, strategy: "automation" | "ai") {
+  const change = effect.kind === "conversion"
+    ? effect[strategy] - effect.baseline
+    : effect.baseline - effect[strategy];
+  return change * effect.unitValue;
 }

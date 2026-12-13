@@ -1,3 +1,4 @@
+import { effectPerItem } from "./economics";
 import type { AnalysisInput, AnalysisResult, Variant } from "../shared/contracts";
 import type { assessReadiness } from "./readiness";
 import { effectLabels } from "../shared/effects";
@@ -43,10 +44,7 @@ function assessInvestment(
 ) {
   const assumption = input[strategy];
   const contributions = (input.effects ?? []).map(effect => {
-    const change = effect.kind === "conversion"
-      ? effect[strategy] - effect.baseline
-      : effect.baseline - effect[strategy];
-    return { label: effectLabels[effect.kind], perItem: change * effect.unitValue };
+    return { label: effectLabels[effect.kind], perItem: effectPerItem(effect, strategy) };
   });
   const extraPerItem = contributions.reduce((sum, item) => sum + item.perItem, 0);
   const scenarios = modelScenarios(
