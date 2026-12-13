@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { fixtures } from './demo-catalog.ts';
 
 const url = new URL(process.env.DATABASE_URL);
 const args = process.argv.slice(2);
@@ -11,27 +12,6 @@ if (process.env.NODE_ENV === 'production' || !['postgres:', 'postgresql:'].inclu
 }
 
 const marker = 'rosa-demo-seed-v1';
-const fixtures = [
-  ['Линия ответа', 'studio', 6, 94000, 25, 'Настраиваем приём обращений и маршрутизацию заявок в CRM.',
-    ['requests'], ['CRM', 'NLP', 'Python'], ['CRM', '1C', 'Битрикс24'],
-    [['retail', 'requests', 'timeReduction', 52], ['medicine', 'requests', 'automationRate', 68]]],
-  ['Окно заявок', 'team', 3, 63000, 20, 'Объединяем обращения из магазина и мессенджеров.',
-    ['requests'], ['CRM', 'Python'], ['CRM', 'Telegram'], [['ecommerce', 'requests', 'timeReduction', 48, false]]],
-  ['Мастер форм', 'individual', 1, 28000, 14, 'Настраиваю формы заявок и выгрузку документов.',
-    ['requests', 'documents'], ['CRM', 'Python'], ['CRM', 'Telegram'], []],
-  ['Документ плюс', 'integrator', 9, 119000, 38, 'Распознаём счета и передаём документы в учётные системы.',
-    ['documents', 'requests'], ['OCR', 'CRM', 'Python'], ['1C', 'CRM', 'ERP'],
-    [['finance', 'documents', 'errorRate', 1.4], ['medicine', 'documents', 'timeReduction', 56]]],
-  ['Сортировка урожая', 'studio', 5, 135000, 60, 'Контролируем качество продукции на сортировочных линиях.',
-    ['inspection'], ['Vision', 'ML'], ['Cameras', 'ERP'], [['agriculture', 'inspection', 'defectRecall', 97]]],
-  ['План запасов', 'team', 4, 85000, 29, 'Прогнозируем спрос по истории продаж и остаткам.',
-    ['forecasting'], ['ML', 'Python'], ['1C', 'ERP'], [['retail', 'forecasting', 'forecastError', 9]]],
-  ['Карта доставки', 'integrator', 8, 118000, 32, 'Планируем рейсы по адресам и временным окнам.',
-    ['routing'], ['GIS', 'Python'], ['ERP', 'GPS'], [['logistics', 'routing', 'mileageReduction', 17]]],
-  ['Цех контроля', 'team', 4, 98000, 42, 'Находим дефекты изделий по снимкам с конвейера.',
-    ['inspection'], ['Vision', 'ML'], ['Cameras'], [['manufacturing', 'inspection', 'defectRecall', 94]]],
-];
-
 const client = new pg.Client({ connectionString: url.href });
 await client.connect();
 try {
@@ -41,16 +21,14 @@ try {
     throw new Error('Подключение не соответствует локальной базе.');
   }
   await client.query('SELECT pg_advisory_xact_lock(752062325)');
-  for (const [index, fixture] of fixtures.entries()) {
-    const [label, format, availablePeople, setupPrice, deliveryDays, summary, tasks, skills, integrations, cases] = fixture;
-    const owner = '405ca441-ef4c-4bd0-a312-' + String(index + 1).padStart(12, '0');
-    const name = 'Демо · ' + label;
+  const amount = Number(process.env.ROSA_TEST_AMOUNT_MINOR ?? 10000);
+  for (const { owner, profile, cases } of fixtures) {
     const existing = await client.query(`SELECT p.review_note AS marker, p.details->>'name' AS name,
         u.github_id, c.user_id AS credentials FROM rosa_users u
         LEFT JOIN marketplace_profiles p ON p.user_id=u.id LEFT JOIN rosa_credentials c ON c.user_id=u.id
         WHERE u.id=$1 FOR UPDATE OF u`, [owner]);
     const old = existing.rows[0];
-    if (old && (old.marker !== marker || old.name !== name || old.github_id || old.credentials)) {
+    if (old && (old.marker !== marker || old.name !== profile.name || old.github_id || old.credentials)) {
       throw new Error('Идентификатор занят данными вне демонстрационного набора.');
     }
     if (clear) {
@@ -60,19 +38,32 @@ try {
       await client.query('DELETE FROM rosa_users WHERE id=$1', [owner]);
       continue;
     }
-    if (old) continue;
-    await client.query('INSERT INTO rosa_users (id) VALUES ($1)', [owner]);
-    const profile = { name, summary: 'Вымышленный пример. ' + summary, format, strategies:['ai','automation'],
-      tasks, skills, integrations, availablePeople, setupPrice, deliveryDays, support:true };
+    if (!old) await client.query('INSERT INTO rosa_users (id) VALUES ($1)', [owner]);
     await client.query(`INSERT INTO marketplace_profiles (user_id,details,status,review_note)
-      VALUES ($1,$2,'published',$3)`, [owner, profile, marker]);
-    for (const [i, [industry,task,metric,percent,kpi=true]] of cases.entries()) {
-      const details = { title:name, industry, task, contribution:summary, result:{metric,percent},
-        evidenceUrls:['https://example.invalid/demo'] };
+      VALUES ($1,$2,'published',$3)
+      ON CONFLICT (user_id) DO UPDATE SET details=excluded.details, status='published'
+      WHERE marketplace_profiles.review_note=$3`, [owner, profile, marker]);
+    for (const [i, { details, experience, kpi }] of cases.entries()) {
       const id = '405ca441-ef4c-4bd0-b' + String(i).padStart(3,'0') + '-' + owner.slice(-12);
-      await client.query(`INSERT INTO marketplace_cases
-        (id,user_id,details,status,experience_verified,kpi_verified,review_note)
-        VALUES ($1,$2,$3,'approved',true,$4,$5)`, [id,owner,details,kpi,marker]);
+      const saved = await client.query(`INSERT INTO marketplace_cases
+        (id,user_id,details,status,experience_verified,kpi_verified,review_note,revision)
+        VALUES ($1,$2,$3,'approved',$4,$5,$6,2)
+        ON CONFLICT (id) DO UPDATE SET details=excluded.details, status='approved',
+          experience_verified=excluded.experience_verified, kpi_verified=excluded.kpi_verified, revision=2
+        WHERE marketplace_cases.user_id=$2 AND marketplace_cases.review_note=$6`,
+        [id, owner, details, experience, kpi, marker]);
+      if (!saved.rowCount) throw new Error('Идентификатор кейса занят вне демонстрационного набора.');
+      if (!experience) continue;
+      // Для каждой проверки отдельная оплаченная тестовая заявка. Провайдер не вызывается.
+      const reviewId = id.replace('-b', '-c');
+      const paymentId = id.replace('-b', '-d');
+      await client.query(`INSERT INTO marketplace_reviews
+        (id,case_id,review_revision,amount_minor,currency,paid_at,completed_at)
+        VALUES ($1,$2,1,$3,'RUB',now(),now()) ON CONFLICT (id) DO NOTHING`, [reviewId, id, amount]);
+      await client.query(`INSERT INTO marketplace_review_payments
+        (external_id,review_id,provider,amount_minor,currency,status,resolved_at)
+        VALUES ($1,$2,'test',$3,'RUB','paid',now()) ON CONFLICT (external_id) DO NOTHING`,
+        [paymentId, reviewId, amount]);
     }
   }
   await client.query('COMMIT');

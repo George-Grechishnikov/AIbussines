@@ -7,7 +7,7 @@ import { ApiFailure } from "@/server/http";
 import { createPassport } from "@/server/passport";
 import type { ChatMarketplaceResponse, CreateMarketplacePassport, MarketplaceMatchesResponse, MarketplacePassportResponse } from "@/shared/marketplace";
 import type { AnalysisInput } from "@/shared/contracts";
-import type { ProjectProfile } from "@/shared/matching";
+import { industries, type ContractorCase, type ProjectProfile } from "@/shared/matching";
 import { database } from "./db";
 import { marketplaceCandidates } from "./profiles";
 
@@ -36,15 +36,33 @@ type SavedPassport = {
   rules_version: string;
 };
 
-// Иначе даже чужая задача в той же отрасли добавляла отраслевые баллы.
-// Платежи и неподтверждённый вклад в подбор не передаём.
+// В объяснении показываем только отрасли, без ссылок и описаний из портфолио.
+function caseReasons(project: ProjectProfile, cases: ContractorCase[]) {
+  const reasons: string[] = [];
+  for (const verified of [true, false]) {
+    const sectors = new Set(cases.filter(item => item.experienceVerified === verified).map(item => item.industry));
+    if (!sectors.size) continue;
+    const context: string[] = [];
+    if (sectors.delete(project.industry)) context.push(`Ваша отрасль — ${industries[project.industry]}`);
+    if (sectors.size) context.push(`Та же задача в других отраслях — ${[...sectors].map(key => industries[key]).join(", ")}`);
+    const label = verified ? "Подтверждённый опыт" : "Заявлено исполнителем без проверки и приоритета";
+    reasons.push(`${label}. ${context.join(". ")}.`);
+  }
+  return reasons;
+}
+
 async function candidatesFor(project: ProjectProfile) {
   const catalog = await marketplaceCandidates();
-  return catalog.map(candidate => ({
-    ...candidate,
-    cases: candidate.cases.filter(item => item.experienceVerified && item.task === project.task &&
-      (!project.requireIndustryExperience || item.industry === project.industry)),
-  }));
+  return catalog.map(candidate => {
+    const relevant = candidate.cases.filter(item => item.task === project.task &&
+      (!project.requireIndustryExperience || item.industry === project.industry));
+    return {
+      ...candidate,
+      // Неподтверждённые кейсы не участвуют в баллах, проверке требований и прогнозе.
+      cases: relevant.filter(item => item.experienceVerified),
+      caseReasons: caseReasons(project, relevant),
+    };
+  });
 }
 
 function personalizedRanking(
@@ -56,7 +74,7 @@ function personalizedRanking(
   const matches = ranking.matches.map(match => {
     const contractor = candidates.get(match.id)!;
     const forecast = contractorEconomics(input, project, strategy, contractor);
-    const reasons = [...match.reasons];
+    const reasons = [...match.reasons, ...contractor.caseReasons];
     if (forecast.netYear <= 0) reasons.push("По этому предложению нет прибыли за первый год с учётом срока внедрения.");
     return { ...match, ...forecast, reasons, verification: match.verification ?? "self_reported" };
   });

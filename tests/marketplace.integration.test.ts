@@ -175,6 +175,21 @@ describe.skipIf(!testDb)("Marketplace against PostgreSQL", () => {
     const data: ChatMarketplaceResponse = await output.json();
     expect(data.matches).toHaveLength(10);
     expect(data.matches[0]).toMatchObject({ id: confirmed, verification: "verified_relevant", verifiedIndustries: ["retail"] });
+    expect(data.matches[0].reasons.join(" ")).toContain("Ваша отрасль — Розничная торговля");
+    const free = data.matches[1];
+    await db.query(
+      `INSERT INTO marketplace_cases (id, user_id, details, status) VALUES
+        ($1, $2, $3, 'approved'), ($4, $2, $5, 'approved'), ($6, $2, $7, 'draft')`,
+      [randomUUID(), free.id, { ...example, industry: "medicine" },
+        randomUUID(), { ...example, industry: "education", task: "documents" },
+        randomUUID(), { ...example, industry: "logistics" }],
+    );
+    const updated: ChatMarketplaceResponse = await (await chatMatches(request(matchingPath, "POST", cookie, body))).json();
+    expect(updated.matches[1]).toEqual({
+      ...free, reasons: [...free.reasons, "Заявлено исполнителем без проверки и приоритета. Та же задача в других отраслях — Медицина."],
+    });
+    expect(JSON.stringify(updated)).not.toContain(example.evidenceUrls[0]);
+    expect(JSON.stringify(updated)).not.toContain(example.contribution);
     expect(JSON.stringify(data)).not.toContain(contacts);
     expect(data.matches.every(item => !("contactUrl" in item))).toBe(true);
     expect(data.matches.slice(1).every(item => item.verification === "self_reported")).toBe(true);

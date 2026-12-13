@@ -1,5 +1,6 @@
 'use client';
 
+import { demoAccount } from '@/lib/client/demo-account';
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowUpRight, CodeXml, LockKeyhole, LogOut, Mail, Moon, Pause, Play, Plus, Sun, UserRound } from 'lucide-react';
 import Link from 'next/link';
@@ -186,7 +187,8 @@ export function EntrepreneurCabinet({ returnToChat, startRegistration }: {
         <small>{report ? 'Расчёт готов' : 'Кабинет предпринимателя'}</small>
         <h1>С возвращением</h1>
         <p>{report ? 'После входа выберите компанию для сохранения расчёта. Данные останутся в этой вкладке.' : returnToChat ? 'После входа откроется чат для диагностики вашего бизнеса.' : 'Все процессы, версии расчётов и проекты вашей компании в одном месте.'}</p>
-        <form className="cab-form" onSubmit={login}>
+        <form {...demoAccount('ownerLogin')} className="cab-form" onSubmit={login}>
+          {process.env.NODE_ENV === 'development' && <small>Демо · Tab заполнит данные для входа.</small>}
           <label>Электронная почта<input type="email" name="email" required autoComplete="email" maxLength={254}/></label>
           <label>Пароль<input type="password" autoComplete="current-password" name="password" required minLength={8} maxLength={128} placeholder="От 8 символов"/></label>
           <button className="button button-primary">Войти</button>
@@ -222,7 +224,7 @@ export function EntrepreneurCabinet({ returnToChat, startRegistration }: {
         {(page==='create' || page==='settings') && <section className="cab-card cab-narrow" key={page+selected}>
           <h2>{page==='create' ? 'Расскажите о компании' : company?.name}</h2>
           {page==='settings' && company?.role !== 'owner' ? <p>{company?.industry} · {company && roles[company.role]}</p> :
-          <form className="cab-form" onSubmit={event => change(page==='create'?'create':'update',
+          <form {...(page === 'create' ? demoAccount('company') : {})} className="cab-form" onSubmit={event => change(page==='create'?'create':'update',
             {...fields(event), ...(page==='settings'?{companyId:company.id}:{})})}>
             <label>Название компании<input name="name" required maxLength={150} defaultValue={page==='settings'?company?.name:''}/></label>
             <label>Отрасль<input name="industry" list="industry-list" maxLength={150} defaultValue={page==='settings'?company?.industry:
@@ -289,7 +291,8 @@ function EntrepreneurRegistration({ theme, switchTheme, returnToChat, busy, erro
         <h1 id="registration-title">Создайте кабинет предпринимателя</h1>
         <p className="auth-explainer">{returnToChat ? 'После регистрации откроется чат для диагностики вашего бизнеса.' : 'Все процессы, версии расчётов и проекты вашей компании в одном месте.'}</p>
         {error && <p className="cab-error" role="alert">{error}</p>}
-        <form className="auth-form" onSubmit={event => { setScattered(true); onSubmit(event); }}>
+        <form {...demoAccount('ownerSignup')} className="auth-form" onSubmit={event => { setScattered(true); onSubmit(event); }}>
+          {process.env.NODE_ENV === 'development' && <small>Демо · Tab заполнит новый профиль.</small>}
           <label className="auth-name">
             <UserRound size={19} aria-hidden="true" />
             <span className="sr-only">Ваше имя</span>

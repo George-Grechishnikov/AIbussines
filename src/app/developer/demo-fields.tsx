@@ -19,7 +19,6 @@ const examples: Record<string, string> = {
 
 export function useDemoFields(enabled: boolean, onDirty?: () => void) {
   const local = enabled;
-  const generatedEmail = useRef("");
   const changed = useRef(new Set<string>());
   function fill(event: KeyboardEvent<HTMLFormElement>) {
     if (!local || event.key !== "Tab" || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return;
@@ -32,15 +31,7 @@ export function useDemoFields(enabled: boolean, onDirty?: () => void) {
       return;
     }
     if (field.value.trim()) return;
-    let value = examples[field.name];
-    if (field.name === "email") {
-      value = "demo-" + crypto.randomUUID().slice(0, 12) + "@example.invalid";
-      generatedEmail.current = value;
-    }
-    if (field.name === "password") {
-      if (!generatedEmail.current || new FormData(event.currentTarget).get("email") !== generatedEmail.current) return;
-      value = crypto.randomUUID();
-    }
+    const value = examples[field.name];
     if (!value) return;
     if (field instanceof HTMLSelectElement) {
       if (![...field.options].some(option => option.value === value)) return;
