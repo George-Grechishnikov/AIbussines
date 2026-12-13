@@ -13,6 +13,7 @@ export type Draft = {
 };
 export type Assumption = { setupCost: number; monthlyCost: number; timeReduction: number; qualityMeetsTarget: boolean };
 export type AnalysisInput = {
+  sources?: import('./fact-sources').Sources;
   effects?: import("./effects").Effect[];
   process: string; monthlyVolume: number; minutesPerItem: number; hourlyCost: number;
   budget: number; readiness: Readiness; realizationFactor: number;

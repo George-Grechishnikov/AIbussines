@@ -78,6 +78,7 @@ export function rankContractors(
   contractors: readonly Contractor[],
   prioritizeVerified = false,
   limit = 3,
+  personalize = false,
 ): ContractorRanking {
   if (!taskMetrics[project.task]?.includes(project.target.metric)) {
     throw new Error("Показатель не соответствует задаче.");
@@ -114,7 +115,7 @@ export function rankContractors(
       blockers.push("Нет сопоставимого кейса с подтверждённым достижением целевого KPI.");
     }
     const netYear = contractor.setupPrice === null ? null : netMonthly * 12 - contractor.setupPrice;
-    if (netYear !== null && netYear <= 0) {
+    if (!personalize && netYear !== null && netYear <= 0) {
       blockers.push("При цене исполнителя чистый эффект первого года не положителен.");
     }
     if (blockers.length || contractor.setupPrice === null || netYear === null) {

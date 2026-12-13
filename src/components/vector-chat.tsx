@@ -2,6 +2,9 @@
 
 import { recognizer, useConversation, type Speech } from './use-conversation';
 import { speechError } from '@/lib/client/local-speech';
+import { dataQuality } from '@/core/data-quality';
+import { cancelLabel, helpLabel, indirectHint, indirectStep, indirectAnswer, unknown, updateSources } from '@/lib/client/indirect';
+import { factKeys, sourceLabels, type Sources } from '@/shared/fact-sources';
 import { breakEvenText } from '@/core/break-even';
 import { lossBreakdown, lossAnswer, lossReview, lossStep, suggestedKinds } from '@/lib/client/loss-interview';
 import { effectLabels } from '@/shared/effects';
@@ -76,7 +79,9 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
   const step = nextStep(session);
   const projectQuestion = session.collectingProject ? projectStep(session.projectDraft, session.simulation ?? session.report) : undefined;
   const losses = reviewReady(session) && !session.report ? lossStep(session) : undefined;
-  const question = projectQuestion ?? losses ?? step;
+  const indirect = indirectStep(session);
+  const canEstimate = !session.report && !projectQuestion && !asksGoal(session) && step.kind === 'number';
+  const question = projectQuestion ?? losses ?? indirect ?? step;
   const ready = reviewReady(session) && !session.report && !losses;
   const currentReport = session.simulation ?? session.report;
   const currentKey = currentReport ? reportKey(currentReport) : undefined;
@@ -127,7 +132,7 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
   function record(next: WizardSession, question: string) {
     setRetry(null);
     const messages: ChatMessage[] = [...next.messages, { role: 'assistant' as const, content: question }].slice(-100);
-    const updated = { ...next, messages };
+    const updated = updateSources(session, { ...next, messages }, next.messages.at(-1)?.content);
     const review = reviewReady(next) && !next.report && !next.lossDraft;
     if (review && !next.effects?.length && next.projectDraft.task) {
       messages[messages.length - 1].content += '\nМожно также оценить «' + effectLabels[suggestedKinds(next)[0]] + '». Если не знаете будущие показатели, я покажу три сценария.';
@@ -145,7 +150,7 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
 
   function edit(changes: Partial<WizardSession>) {
     setRetry(null);
-    const next = { ...session, ...changes, report: null, simulation: null, collectingProject: false };
+    const next = updateSources(session, { ...session, ...changes, report: null, simulation: null, collectingProject: false });
     if (nextStep(next).question !== step.question || session.report) advance(next);
     else {
       keep(next);
@@ -171,6 +176,29 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
     setRetry(null);
     setNotice('');
     setMenu(false);
+    const hint = canEstimate && !indirect && step.kind === 'number' ? indirectHint(step.fact.key, content) : undefined;
+    if (canEstimate && step.kind === 'number' && (hint || indirect || content === helpLabel || unknown.test(content))) {
+      if (content === cancelLabel || (indirect && unknown.test(content))) {
+        setText('');
+        const next = { ...pending, indirect: undefined };
+        record(next, 'Можно указать примерное значение и уточнить его перед расчётом. ' + promptFor(next));
+        return;
+      }
+      if (!indirect) {
+        setText('');
+        const next = { ...pending, indirect: hint ?? { key: step.fact.key } };
+        record(next, indirectStep(next)!.question);
+        return;
+      }
+      const answer = indirectAnswer(pending, content);
+      if (!answer) {
+        setNotice('Проверьте число и единицы. Для деления нужно значение больше нуля. ' + indirect.question);
+        return;
+      }
+      setText('');
+      record(answer.session, answer.note + (indirectStep(answer.session)?.question ?? promptFor(answer.session)));
+      return;
+    }
     if (losses) {
       const updated = lossAnswer(pending, content);
       if (!updated) {
@@ -295,7 +323,9 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
 
   async function calculate() {
     setRetry(null);
-    const parsed = inputSchema.safeParse({ ...session.draft, ...session.assumptions, effects: session.effects });
+    const sources: Sources = {};
+    for (const key of factKeys) sources[key] = session.sources?.[key] ?? (session.demo ? 'demo' : 'reported');
+    const parsed = inputSchema.safeParse({ ...session.draft, ...session.assumptions, effects: session.effects, sources });
     if (!parsed.success || busy || calculating || matching || passportWaiting || !ready) return;
     const controller = new AbortController();
     task.current = controller;
@@ -307,12 +337,13 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
       if (controller.signal.aborted) return;
       const profile = projectProfileSchema.safeParse(session.projectDraft);
       const report = { input, result, project: profile.success ? profile.data : undefined };
+      const quality = dataQuality(input, result);
       const selected = result.variants.find(v => v.strategy === result.recommendation);
       const value = selected && selected.strategy !== 'baseline'
         ? 'Чистый эффект за первый год — ' + rubles.format(selected.base.netYear) + '.' : '';
       const updated = record({ ...session, report, simulation: null, marketplace: undefined,
         messages: [...session.messages, { role: 'user', content: 'Подтверждаю расчёт' }] },
-        [recommendationTitles[result.recommendation], value, result.reasons[0],
+        [recommendationTitles[result.recommendation], value, result.reasons[0], quality.summary, quality.sensitivity, quality.assumptions,
           lossBreakdown(input.monthlyVolume, input.effects),
           ...(['automation', 'ai'] as const).map(strategy => {
             const variant = result.variants.find(item => item.strategy === strategy);
@@ -340,7 +371,8 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
       keep(updated);
       return;
     }
-    const input = inputSchema.safeParse({ ...session.report.input, monthlyVolume });
+    const input = inputSchema.safeParse({ ...session.report.input, monthlyVolume,
+      sources: { ...session.report.input.sources, monthlyVolume: 'simulated' } });
     if (!input.success) return;
     const controller = new AbortController();
     task.current = controller;
@@ -585,9 +617,23 @@ export function VectorChat({ provider, localSpeech, neuralVoice, initialSession,
         {ready && !busy && <div className="review-facts">
           <strong>Исходные данные</strong>{session.companyName && session.companyName + '\n'}{reviewText(session.draft)}
           {session.effects?.length && <pre style={{whiteSpace:'pre-wrap', font:'inherit'}}>{lossReview(session.effects)}</pre>}
+          <details className="fact-sources">
+            <summary>Откуда взялись цифры</summary>
+            {factFields.map(({ key, label }) => <label key={key}>{label}
+              {session.formulas?.[key] && <small>{session.formulas[key]}</small>}
+              <select value={session.sources?.[key] ?? (session.demo ? 'demo' : 'reported')}
+                onChange={event => keep({ ...session, sources: { ...session.sources, [key]: event.target.value } })}>
+                {(['reported', 'approximate', 'crm', 'document', 'calculated', 'demo'] as const)
+                  .filter(item => item === 'calculated' ? session.formulas?.[key] : item !== 'demo' || session.demo)
+                  .map(item => <option key={item} value={item}>{sourceLabels[item]}</option>)}
+              </select>
+            </label>)}
+            <small>Источники указываете вы. Роса не проверяет документы и CRM автоматически.</small>
+          </details>
           <small>Прогнозные ставки взяты из демо-кейса. Проверьте их в показателях.</small>
         </div>}
         {active && !busy && !calculating && !matching && !passportWaiting && !listening && <div className="answers">
+          {canEstimate && !indirect && !session.discovery && <button onClick={() => void send(helpLabel)}>{helpLabel}</button>}
           {session.discovery && <button onClick={() => void send('Перейдём к цифрам')}>Перейти к цифрам</button>}
           {asksGoal(session) && <button onClick={() => void send(skip)}>{skip}</button>}
           {!asksGoal(session) && !session.discovery && question.choices.map(choice => <button key={choice} onClick={() => {

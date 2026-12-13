@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { setupLimit } from '@/core/break-even';
+import { dataQuality } from '@/core/data-quality';
 import { decimal, factFields, recommendationTitles, rubles, strategyTitles, volumeLimit, type WizardSession } from '@/lib/client/diagnostic';
 import { ForecastFields } from './process-form';
 import { MoneyChart } from './analysis-report';
@@ -18,6 +20,8 @@ export function ChatMetrics({ session, edit, pending, calculate, simulate }: {
   const result = report?.result;
   const selected = result?.variants.find(item => item.strategy === result.recommendation);
   const forecast = selected && selected.strategy !== 'baseline' ? selected[scenario] : undefined;
+  const quality = useMemo(() => report && dataQuality(report.input, report.result), [report]);
+  const limit = report && selected && selected.strategy !== 'baseline' && setupLimit(report.input, selected.strategy);
   const rows = result?.variants.map(v => ({
     strategy: v.strategy, name: v.strategy === 'ai' ? 'ИИ' : v.strategy === 'baseline' ? 'Как есть' : 'Авто',
     year: v[scenario].netYear,
@@ -45,6 +49,13 @@ export function ChatMetrics({ session, edit, pending, calculate, simulate }: {
         <span>Готовность<strong>{result.readinessScore} / 100</strong></span>
         <span>Труд в месяц<strong>{rubles.format(result.currentMonthlyLabor)}</strong></span>
       </div>
+      {limit && <p>Предел цены за 12 месяцев работы — {rubles.format(limit.maxSetupPrice)}. С учётом бюджета — {rubles.format(limit.affordable)}.</p>}
+      {quality && <details className="stats-simulation">
+        <summary>Насколько устойчив расчёт</summary>
+        <p>{quality.summary}</p>
+        {quality.detail.map(line => <p key={line}>{line}</p>)}
+        <p>{quality.sensitivity} {quality.assumptions}</p>
+      </details>}
       <h3>Чистый эффект за первый год</h3>
       <div className="scenario-switch">{(Object.keys(scenarios) as (keyof typeof scenarios)[]).map(key =>
         <button key={key} aria-pressed={key === scenario} onClick={() => setScenario(key)}>{scenarios[key]}</button>)}</div>

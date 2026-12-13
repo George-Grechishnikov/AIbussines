@@ -402,3 +402,8 @@
   .vector .chat-project-body { display:block; padding:0; }
   .vector .chat-project-heading { margin-bottom:12pt; }
 }
+
+.vector .fact-sources { white-space: normal; font-size: 14px; }
+.vector .fact-sources summary { cursor: pointer; color: var(--color-brand); }
+.vector .fact-sources label { display: grid; gap: 4px; margin-block: 12px; }
+.vector .fact-sources select { min-width: 0; width: 100%; padding: 8px; border: 1px solid var(--color-line); border-radius: 8px; background: var(--paper); color: inherit; }

@@ -75,15 +75,24 @@ function CandidateCard({ candidate, featured, favorite, selected, toggleFavorite
       <button type="button" className="button button-outline" aria-label={`Избранное: ${candidate.name}`}
         aria-pressed={favorite} onClick={toggleFavorite}><Star size={18} fill={favorite ? 'currentColor' : 'none'} /></button>
     </div>
-    {candidate.verification === 'verified_relevant' && <p className="candidate-verification"><BadgeCheck size={17} /> Релевантный опыт подтверждён</p>}
+    {candidate.name.startsWith('Демо ·') && <small>Демонстрационный профиль. Цены и результаты кейсов вымышлены.</small>}
+    {!candidate.name.startsWith('Демо ·') && candidate.verification === 'verified_relevant' && <p className="candidate-verification"><BadgeCheck size={17} /> Релевантный опыт подтверждён</p>}
     <p>{candidate.summary}</p>
     <dl>
       {candidate.skills.length > 0 && <><dt>Навыки</dt><dd>{candidate.skills.join(', ')}</dd></>}
       {candidate.verifiedIndustries.length > 0 && <><dt>Опыт в отраслях</dt><dd>{candidate.verifiedIndustries.map(key => industries[key]).join(', ')}</dd></>}
       {candidate.integrations.length > 0 && <><dt>Интеграции</dt><dd>{candidate.integrations.join(', ')}</dd></>}
       <dt>Внедрение</dt><dd>{rubles.format(candidate.setupPrice)}{candidate.deliveryDays !== null && ` · ${candidate.deliveryDays} дн.`}</dd>
-      <dt>Прогноз за год</dt><dd>{rubles.format(candidate.netYear)}</dd>
+      {candidate.economics && <>
+        <dt>После запуска</dt><dd>{rubles.format(candidate.economics.netMonthly)} / мес.</dd>
+        <dt>Окупаемость с начала проекта</dt><dd>{candidate.economics.paybackMonths === null
+          ? 'Не окупается' : decimal.format(candidate.economics.paybackMonths) + ' мес.'}</dd>
+        <dt>Предел цены за 12 месяцев</dt><dd>{rubles.format(candidate.economics.maxSetupPrice)}</dd>
+      </>}
+      <dt>Чистый эффект за первый год</dt><dd><strong>{rubles.format(candidate.netYear)}</strong></dd>
     </dl>
+    {candidate.netYear <= 0 && <strong>{candidate.netYear < 0 ? 'Не окупается за первый год' : 'За год выходит в ноль'}</strong>}
+    {candidate.economics && <small>{candidate.economics.basis}</small>}
     <details><summary>Почему подходит</summary><ul>{candidate.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul></details>
     <div className="chat-project-actions">
       <button type="button" className={selected ? 'button button-outline' : 'button button-primary'} aria-pressed={selected} onClick={choose}>
@@ -128,10 +137,10 @@ export function ChatMarketplace({ result, favorites, selected, favorite, choose,
   </div>;
   const matches = result.matches.map((candidate, rank) => ({ candidate, rank }));
   const shown = favoriteOnly ? matches.filter(({ candidate }) => favorites.includes(candidate.id)) : matches;
-  const featured = shown.filter(({ rank }) => rank < 3);
-  const rest = shown.filter(({ rank }) => rank >= 3);
+  const featured = shown.filter(({ rank, candidate }) => rank < 3 && candidate.netYear > 0);
+  const rest = shown.filter(({ rank, candidate }) => rank >= 3 || candidate.netYear <= 0);
   const card = ({ candidate, rank }: typeof matches[number]) => <CandidateCard key={candidate.id}
-    candidate={candidate} featured={rank < 3} favorite={favorites.includes(candidate.id)} selected={selected === candidate.id}
+    candidate={candidate} featured={rank < 3 && candidate.netYear > 0} favorite={favorites.includes(candidate.id)} selected={selected === candidate.id}
     toggleFavorite={() => favorite(candidate.id)} choose={() => choose(candidate.id)} />;
   return <>
     <div className="chat-project-toolbar">
@@ -141,7 +150,7 @@ export function ChatMarketplace({ result, favorites, selected, favorite, choose,
       </button>
     </div>
     {featured.length > 0 && <section><h3 className="chat-project-section-title">Лучшие совпадения</h3><div className="chat-candidate-grid">{featured.map(card)}</div></section>}
-    {rest.length > 0 && <section><h3 className="chat-project-section-title">Другие подходящие исполнители</h3><div className="chat-candidate-grid">{rest.map(card)}</div></section>}
+    {rest.length > 0 && <section><h3 className="chat-project-section-title">Остальные предложения</h3><div className="chat-candidate-grid">{rest.map(card)}</div></section>}
     {!shown.length && <p>Добавьте исполнителей в избранное, чтобы вернуться к ним.</p>}
     {error && <p className="chat-project-error" role="alert">{error}</p>}
     <button className="button button-outline" type="button" onClick={start} disabled={waiting}>{waiting ? 'Обновляем…' : 'Обновить подбор'}</button>

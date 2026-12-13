@@ -1,3 +1,4 @@
+import { sourcesSchema } from '@/shared/fact-sources';
 import { z } from 'zod';
 import { effectLabels, validEffects } from '@/shared/effects';
 import { industries } from '@/shared/matching';
@@ -9,6 +10,7 @@ export { projectDraftSchema, projectProfileSchema } from '@/shared/project-schem
 const number = z.number();
 const nullableNumber = number.nullable();
 const nullableBoolean = z.boolean().nullable();
+const contractorEconomicsSchema = z.object({ netMonthly: number, paybackMonths: nullableNumber, maxSetupPrice: number, basis: z.string() }).optional();
 const strings = z.array(z.string());
 const strategy = z.enum(['baseline', 'automation', 'ai']);
 
@@ -31,6 +33,7 @@ export const assumptionsSchema = z.object({
 });
 
 export const inputSchema = assumptionsSchema.extend({
+  sources: sourcesSchema.optional(),
   effects: z.array(z.object({
     estimated: z.array(z.enum(['automation', 'ai'])).max(2).optional(),
     kind: z.enum(Object.keys(effectLabels) as (keyof typeof effectLabels)[]),
@@ -81,6 +84,7 @@ export const passportResponseSchema = z.object({
     matches: z.array(z.object({
       id: z.string(), name: z.string(), format: z.enum(['individual', 'team', 'studio', 'integrator']),
       score: number, netYear: number, setupPrice: number, deliveryDays: nullableNumber,
+      economics: contractorEconomicsSchema,
       verifiedCases: number, relevantCases: number, reasons: strings,
     })), excluded: z.array(z.object({ id: z.string(), reasons: strings })),
   }).optional(),
@@ -94,6 +98,7 @@ export const chatMarketplaceSchema = z.object({
     id: z.uuid(), name: z.string(), summary: z.string(), format,
     verification: z.enum(['verified_relevant', 'self_reported']),
     score: number, netYear: number, setupPrice: number, deliveryDays: nullableNumber,
+    economics: contractorEconomicsSchema,
     verifiedCases: number, relevantCases: number, reasons: strings,
     skills: strings, integrations: strings,
     verifiedIndustries: z.array(z.enum(Object.keys(industries) as (keyof typeof industries)[])),

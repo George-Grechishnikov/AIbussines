@@ -1,3 +1,4 @@
+import { sourcesSchema } from '@/shared/fact-sources';
 import { effectLabels, validEffects } from "@/shared/effects";
 import { z } from "zod";
 import type { AnalysisInput, AnalysisResult, ChatRequest, Draft, PassportRequest } from "@/shared/contracts";
@@ -35,6 +36,7 @@ const assumptionSchema = z.strictObject({
 });
 
 export const analysisInputSchema = z.strictObject({
+  sources: sourcesSchema.optional(),
   effects: z.array(z.strictObject({
     estimated: z.array(z.enum(['automation', 'ai'])).max(2).optional(),
     kind: z.enum(Object.keys(effectLabels) as (keyof typeof effectLabels)[]), baseline: nonnegative, automation: nonnegative,

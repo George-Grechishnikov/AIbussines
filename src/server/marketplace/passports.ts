@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { contractorEconomics } from "@/core/contractor-economics";
 import { rankContractors } from "@/core/matching";
 import { runAnalysis } from "@/server/analysis";
 import { ApiFailure } from "@/server/http";
@@ -46,6 +47,24 @@ async function candidatesFor(project: ProjectProfile) {
   }));
 }
 
+function personalizedRanking(
+  input: AnalysisInput, project: ProjectProfile, strategy: SavedPassport["strategy"],
+  netMonthly: number, catalog: Awaited<ReturnType<typeof candidatesFor>>, limit: number,
+) {
+  const ranking = rankContractors(project, strategy, input.budget, netMonthly, catalog, true, catalog.length, true);
+  const candidates = new Map(catalog.map(item => [item.id, item]));
+  const matches = ranking.matches.map(match => {
+    const contractor = candidates.get(match.id)!;
+    const forecast = contractorEconomics(input, project, strategy, contractor);
+    const reasons = [...match.reasons];
+    if (forecast.netYear <= 0) reasons.push("По этому предложению нет прибыли за первый год с учётом срока внедрения.");
+    return { ...match, ...forecast, reasons, verification: match.verification ?? "self_reported" };
+  });
+  // Сохраняем исходный порядок подбора внутри каждой группы.
+  matches.sort((a, b) => Number(b.netYear > 0) - Number(a.netYear > 0));
+  return { ...ranking, matches: matches.slice(0, limit), candidates };
+}
+
 export async function findMatches(owner: string, passportId: string): Promise<MarketplaceMatchesResponse> {
   const { rows } = await database().query<SavedPassport>(
     `SELECT analysis_input, project_profile, strategy, net_monthly, rules_version
@@ -54,12 +73,12 @@ export async function findMatches(owner: string, passportId: string): Promise<Ma
   const snapshot = rows[0];
   if (!snapshot) throw new ApiFailure(404, "PASSPORT_NOT_FOUND", "Паспорт не найден.");
   const catalog = await candidatesFor(snapshot.project_profile);
-  const ranking = rankContractors(snapshot.project_profile, snapshot.strategy, snapshot.analysis_input.budget,
-    snapshot.net_monthly, catalog, true);
+  const ranking = personalizedRanking(snapshot.analysis_input, snapshot.project_profile, snapshot.strategy,
+    snapshot.net_monthly, catalog, 3);
   return {
     passportId, catalog: "marketplace", recommendation: snapshot.strategy, rulesVersion: snapshot.rules_version,
     suggestedFormat: ranking.suggestedFormat, complexity: ranking.complexity,
-    matches: ranking.matches.map(match => ({ ...match, verification: match.verification ?? "self_reported" })),
+    matches: ranking.matches,
     reasons: ranking.matches.length ? [] : catalog.length ? ["Нет исполнителей, подходящих под требования паспорта."] :
       ["В каталоге пока нет опубликованных профилей."],
   };
@@ -73,15 +92,14 @@ export async function matchChatProject(data: CreateMarketplacePassport): Promise
   }
   const variant = result.variants.find(item => item.strategy === strategy)!;
   const catalog = await candidatesFor(data.project);
-  const ranking = rankContractors(data.project, strategy, data.input.budget, variant.base.netMonthly, catalog, true, 10);
-  const candidates = new Map(catalog.map(item => [item.id, item]));
+  const ranking = personalizedRanking(data.input, data.project, strategy, variant.base.netMonthly, catalog, 10);
   return {
     catalog: "marketplace", recommendation: strategy, rulesVersion: result.rulesVersion,
     suggestedFormat: ranking.suggestedFormat, complexity: ranking.complexity,
     matches: ranking.matches.map(match => {
-      const candidate = candidates.get(match.id)!;
+      const candidate = ranking.candidates.get(match.id)!;
       return {
-        ...match, verification: match.verification ?? "self_reported",
+        ...match,
         summary: candidate.summary, skills: candidate.skills, integrations: candidate.integrations,
         verifiedIndustries: Array.from(new Set(candidate.cases.map(item => item.industry))),
         contactUrl: candidate.contactUrl,

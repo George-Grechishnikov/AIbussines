@@ -98,6 +98,12 @@ export type ContractorRanking = {
     format: Format;
     score: number;
     netYear: number;
+    economics?: {
+      netMonthly: number;
+      paybackMonths: number | null;
+      maxSetupPrice: number;
+      basis: string;
+    };
     setupPrice: number;
     deliveryDays: number | null;
     verifiedCases: number;

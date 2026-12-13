@@ -1,6 +1,6 @@
 import type { AnalysisInput } from '../shared/contracts';
 import type { Effect } from '../shared/effects';
-import { calculateCurrentMonthlyLabor, effectPerItem } from './economics';
+import { calculateCurrentMonthlyLabor, calculateEconomics, effectPerItem } from './economics';
 
 type Investment = 'automation' | 'ai';
 const quantity: Record<Effect['kind'], string> = {
@@ -12,6 +12,22 @@ const quantity: Record<Effect['kind'], string> = {
 function roundUp(value: number, precision: number) {
   const scaled = value * precision;
   return Math.ceil(scaled - Number.EPSILON * scaled * 2) / precision;
+}
+
+// Разовый платёж ещё не вычитаем: как раз его допустимую величину и ищем.
+export function setupLimit(input: AnalysisInput, strategy: Investment) {
+  const plan = input[strategy];
+  const extraPerItem = (input.effects ?? []).reduce(
+    (total, effect) => total + effectPerItem(effect, strategy), 0,
+  );
+  const { netMonthly } = calculateEconomics(
+    calculateCurrentMonthlyLabor(input), input.realizationFactor, plan,
+    plan.timeReduction, extraPerItem * input.monthlyVolume,
+  );
+  // Округление вниз не позволяет выставить цену выше точки безубыточности.
+  const maxSetupPrice = Math.floor(Math.max(0, netMonthly) * 12 * 100) / 100;
+  const affordable = Math.min(input.budget, maxSetupPrice);
+  return { maxSetupPrice, affordable };
 }
 
 // Каждый порог меняет один параметр, оставляя остальные на базовом уровне.
@@ -39,8 +55,13 @@ export function breakEven(input: AnalysisInput, strategy: Investment) {
 const format = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 export function breakEvenText(input: AnalysisInput, strategy: Investment) {
   const { monthlyCost, timePercent, targets } = breakEven(input, strategy);
-  const prefix = 'Для окупаемости за 12 месяцев нужно покрывать ' + format.format(roundUp(monthlyCost, 100)) + ' ₽ в месяц.';
-  if (!monthlyCost && !targets.length) return 'Затрат на 12 месяцев нет. Для покрытия расходов экономия не требуется.';
+  const { maxSetupPrice, affordable } = setupLimit(input, strategy);
+  const ceiling = maxSetupPrice === 0
+    ? 'Базовый прогноз не позволяет окупить платное внедрение за 12 месяцев.'
+    : 'Предельная цена внедрения за 12 месяцев работы — ' + format.format(maxSetupPrice) + ' ₽.' +
+      (affordable < maxSetupPrice ? ' С учётом бюджета — до ' + format.format(affordable) + ' ₽.' : '');
+  if (!monthlyCost && !targets.length) return 'При текущей цене расходов нет. ' + ceiling;
+  const prefix = ceiling + ' Для окупаемости за 12 месяцев нужно покрывать ' + format.format(roundUp(monthlyCost, 100)) + ' ₽ в месяц.';
   const time = timePercent === null ? 'Даже полное высвобождение времени не покрывает расходы.'
     : timePercent === 0 ? 'Дополнительная экономия времени не требуется.'
     : 'Сокращение времени на операцию — минимум ' + format.format(timePercent) + '%.';

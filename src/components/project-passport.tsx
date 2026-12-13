@@ -93,11 +93,16 @@ export function ProjectPassport({ data, error, pending, retry, back, backLabel =
                   <dl>
                     <div><dt>Внедрение</dt><dd>{rubles.format(item.setupPrice)}</dd></div>
                     <div><dt>Срок</dt><dd>{item.deliveryDays === null ? 'Неизвестен' : `${item.deliveryDays} дн.`}</dd></div>
+                    {item.economics && <>
+                      <div><dt>После запуска</dt><dd>{rubles.format(item.economics.netMonthly)}/мес.</dd></div>
+                      <div><dt>Окупаемость</dt><dd>{item.economics.paybackMonths === null ? 'Не окупается' : decimal.format(item.economics.paybackMonths) + ' мес.'}</dd></div>
+                      <div><dt>Предел цены за год</dt><dd>{rubles.format(item.economics.maxSetupPrice)}</dd></div>
+                    </>}
                     <div><dt>Прогноз за год</dt><dd>{rubles.format(item.netYear)}</dd></div>
                     <div><dt>Проверено кейсов</dt><dd>{item.verifiedCases}</dd></div>
                   </dl>
                   <details><summary>Как получена оценка</summary>
-                    <p>Перед выбором повторите анализ с ценой исполнителя.</p>
+                    <p>{item.economics?.basis ?? 'Перед выбором повторите анализ с ценой исполнителя.'}</p>
                     <ul>{item.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
                   </details>
                 </article>)}

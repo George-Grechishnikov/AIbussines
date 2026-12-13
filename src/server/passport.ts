@@ -1,3 +1,5 @@
+import { dataQuality } from '@/core/data-quality';
+import { contractorEconomics } from '@/core/contractor-economics';
 import "server-only";
 import { breakEvenText } from "@/core/break-even";
 import type { Effect } from "@/shared/effects";
@@ -93,6 +95,13 @@ export function createPassport(
   // Template KPI only; economic calculations remain entirely inside Core.
   const targetMinutes = input.minutesPerItem * (1 - variant.base.reduction);
   const matching = project && !context ? matchContractors(project, strategy, input.budget, variant.base.netMonthly, demoContractors) : undefined;
+  if (matching && project) {
+    for (const match of matching.matches) {
+      const contractor = demoContractors.find(item => item.id === match.id)!;
+      Object.assign(match, contractorEconomics(input, project, strategy, contractor));
+    }
+  }
+  const quality = input.sources ? dataQuality(input, result) : undefined;
   const nextSteps = [
     "Согласовать исходные данные, допущения и критерии качества с владельцем процесса.",
     "Уточнить стоимость интеграции и провести ограниченный пилот до масштабирования.",
@@ -129,6 +138,7 @@ export function createPassport(
         ...(project ? [projectKpi(project)] : []),
       ],
       assumptions: [
+        ...(quality ? [quality.summary, ...quality.detail, quality.sensitivity] : []),
         `Версия правил Core: ${result.rulesVersion}. Все показатели внедрения — прогнозные допущения.`,
         `Внедрение: ${format(assumption.setupCost)} ₽; регулярные расходы: ${format(assumption.monthlyCost)} ₽/месяц; бюджет пользователя: ${format(input.budget)} ₽.`,
         `Сокращение времени: ${format(variant.base.reduction * 100)}%; реализация экономического эффекта: ${format(input.realizationFactor * 100)}%.`,

@@ -1,3 +1,4 @@
+import { factKeys, sourcesSchema } from '@/shared/fact-sources';
 import { lossDraftSchema } from './loss-interview';
 import { z } from 'zod';
 import { DEMO_INPUT, type AnalysisInput, type Draft, type Readiness } from '@/shared/contracts';
@@ -76,9 +77,16 @@ const chatPassportSchema = z.object({
   companyName: z.string().optional(), context: z.string().optional(), objective: z.string().optional(),
 });
 
+export const indirectSchema = z.object({
+  key: z.enum(factKeys), first: z.number().nonnegative().optional(),
+});
+
 export const sessionSchema = z.object({
   chatId: z.uuid().optional(),
   effects: inputSchema.shape.effects,
+  sources: sourcesSchema.optional(),
+  formulas: z.partialRecord(z.enum(factKeys), z.string().max(200)).optional(),
+  indirect: indirectSchema.optional(),
   lossDraft: lossDraftSchema.optional(),
   introduction: z.enum(['meet', 'skip']).optional(),
   context: z.string().optional(),
