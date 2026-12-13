@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowUpRight, LogOut, Moon, Plus, Sun } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, CodeXml, LockKeyhole, LogOut, Mail, Moon, Pause, Play, Plus, Sun, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { account, openChat, workspace, type Profile } from '@/lib/client/cabinet';
@@ -10,6 +10,7 @@ import { clearSession, type WizardSession } from '@/lib/client/diagnostic';
 import type { Company, Role } from '@/shared/workspace';
 import { industries } from '@/shared/matching';
 import { useWorkspaceTheme } from './use-workspace-theme';
+import { ClosingTiles } from './ui/closing-tiles-sphere';
 import { Brand } from './brand';
 import { CabinetReports } from './cabinet-reports';
 
@@ -93,7 +94,12 @@ export function EntrepreneurCabinet({ returnToChat, startRegistration }: {
   function login(event: FormEvent<HTMLFormElement>) {
     const values = fields(event);
     void run(async () => {
-      const { user: profile } = await account({action:register ? 'register' : 'login', ...values});
+      const response = account({action:register ? 'register' : 'login', ...values});
+      const animate = register && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const [{ user: profile }] = await Promise.all([
+        response,
+        animate ? new Promise(resolve => window.setTimeout(resolve, 620)) : undefined,
+      ]);
       const saving = new URLSearchParams(location.search).has('save');
       const draft = saving && profile ? restoreAccountChat(profile.id) : null;
       setPending(draft);
@@ -153,6 +159,14 @@ export function EntrepreneurCabinet({ returnToChat, startRegistration }: {
     change('save',{...values,requestId:request.current.id});
   }
 
+  if (ready && !user && register) {
+    return <EntrepreneurRegistration
+      theme={theme} switchTheme={switchTheme} returnToChat={returnToChat}
+      busy={busy} error={error} onSubmit={login}
+      onLogin={() => {setRegister(false); setError('');}}
+    />;
+  }
+
   const accept = <form className="cab-form" onSubmit={event => change('accept',fields(event))}>
     <label>Код приглашения<input name="token" required maxLength={128}/></label>
     <button className="button button-outline">Принять приглашение</button>
@@ -170,16 +184,15 @@ export function EntrepreneurCabinet({ returnToChat, startRegistration }: {
       {notice && <p className="cab-notice" role="status">{notice}</p>}
       {!ready || (returnToChat && user) ? <p role="status">{returnToChat && user ? 'Возвращаемся в чат…' : 'Открываем кабинет…'}</p> : !user ? <section className="cab-card cab-login">
         <small>{report ? 'Расчёт готов' : 'Кабинет предпринимателя'}</small>
-        <h1>{register ? 'Создайте кабинет предпринимателя' : 'С возвращением'}</h1>
+        <h1>С возвращением</h1>
         <p>{report ? 'После входа выберите компанию для сохранения расчёта. Данные останутся в этой вкладке.' : returnToChat ? 'После входа откроется чат для диагностики вашего бизнеса.' : 'Все процессы, версии расчётов и проекты вашей компании в одном месте.'}</p>
         <form className="cab-form" onSubmit={login}>
-          {register && <label>Ваше имя<input name="name" autoComplete="name" required maxLength={80}/></label>}
           <label>Электронная почта<input type="email" name="email" required autoComplete="email" maxLength={254}/></label>
-          <label>Пароль<input type="password" autoComplete={register ? 'new-password' : 'current-password'} name="password" required minLength={8} maxLength={128} placeholder="От 8 символов"/></label>
-          <button className="button button-primary">{register ? 'Создать кабинет' : 'Войти'}</button>
+          <label>Пароль<input type="password" autoComplete="current-password" name="password" required minLength={8} maxLength={128} placeholder="От 8 символов"/></label>
+          <button className="button button-primary">Войти</button>
         </form>
-        <button className="cab-link" onClick={() => {setRegister(!register); setError('');}}>
-          {register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'}
+        <button className="cab-link" onClick={() => {setRegister(true); setError('');}}>
+          Создать аккаунт
         </button>
         <Link className="cab-developer" href="/developer">Кабинет разработчика <ArrowUpRight size={17} aria-hidden="true" /></Link>
       </section> : <>
@@ -243,5 +256,63 @@ export function EntrepreneurCabinet({ returnToChat, startRegistration }: {
         </div>}
       </>}
     </fieldset>
+  </main>;
+}
+
+function EntrepreneurRegistration({ theme, switchTheme, returnToChat, busy, error, onSubmit, onLogin }: {
+  theme: 'light' | 'dark';
+  switchTheme: () => void;
+  returnToChat: boolean;
+  busy: boolean;
+  error: string;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onLogin: () => void;
+}) {
+  const [paused, setPaused] = useState(false);
+  const [scattered, setScattered] = useState(false);
+
+  useEffect(() => {
+    if (!scattered) return;
+    const timer = window.setTimeout(() => setScattered(false), 1050);
+    return () => window.clearTimeout(timer);
+  }, [scattered]);
+
+  return <main className="workspace-shell auth-page cab-signup" data-theme={theme} id="main">
+    <ClosingTiles paused={paused} scattered={scattered || busy} onScatter={() => setScattered(true)} />
+    <header className="auth-header">
+      <Brand />
+      <a className="auth-back" href="/chat"><ArrowLeft size={16} aria-hidden="true"/>К чату</a>
+      <button onClick={switchTheme} aria-label="Сменить тему">{theme === 'light' ? <Moon size={18}/> : <Sun size={18}/>}</button>
+    </header>
+    <div className="auth-main">
+      <fieldset className="auth-card" data-sphere-safe="" disabled={busy} aria-busy={busy} aria-labelledby="registration-title">
+        <h1 id="registration-title">Создайте кабинет предпринимателя</h1>
+        <p className="auth-explainer">{returnToChat ? 'После регистрации откроется чат для диагностики вашего бизнеса.' : 'Все процессы, версии расчётов и проекты вашей компании в одном месте.'}</p>
+        {error && <p className="cab-error" role="alert">{error}</p>}
+        <form className="auth-form" onSubmit={event => { setScattered(true); onSubmit(event); }}>
+          <label className="auth-name">
+            <UserRound size={19} aria-hidden="true" />
+            <span className="sr-only">Ваше имя</span>
+            <input name="name" placeholder="Ваше имя" autoComplete="name" required maxLength={80}/>
+          </label>
+          <label className="auth-name">
+            <Mail size={19} aria-hidden="true" />
+            <span className="sr-only">Электронная почта</span>
+            <input type="email" name="email" placeholder="Электронная почта" required autoComplete="email" maxLength={254}/>
+          </label>
+          <label className="auth-name">
+            <LockKeyhole size={19} aria-hidden="true" />
+            <span className="sr-only">Пароль</span>
+            <input type="password" autoComplete="new-password" name="password" required minLength={8} maxLength={128} placeholder="Пароль от 8 символов"/>
+          </label>
+          <button className="auth-action">{busy ? 'Создаём кабинет…' : 'Создать кабинет'}<ArrowUpRight size={22} aria-hidden="true" /></button>
+        </form>
+        <button type="button" className="auth-guest" onClick={onLogin}>Уже есть аккаунт? Войти</button>
+        <Link className="auth-cabinet" href="/developer"><CodeXml size={18} aria-hidden="true"/>Кабинет разработчика <ArrowUpRight size={17} aria-hidden="true" /></Link>
+      </fieldset>
+    </div>
+    <button type="button" className="auth-pause" aria-label={paused ? 'Продолжить вращение' : 'Остановить вращение'} onClick={() => setPaused(!paused)}>
+      {paused ? <Play size={17} aria-hidden="true" /> : <Pause size={17} aria-hidden="true" />}
+    </button>
   </main>;
 }

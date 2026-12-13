@@ -1,0 +1,47 @@
+.field {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.origin {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+}
+
+.tile {
+  position: absolute;
+  visibility: hidden;
+  cursor: pointer;
+  background: center / cover no-repeat;
+  border-radius: clamp(5px, 0.75vw, 13px);
+  box-shadow: 0 6px 16px -6px #143f5729, inset 0 0 0 1px #ffffff42;
+  backface-visibility: hidden;
+  translate: 0 0;
+  rotate: 0deg;
+  transition: translate 650ms cubic-bezier(.16,.76,.26,1), rotate 650ms ease-out;
+}
+
+.field[data-scattered="true"] {
+  pointer-events: none;
+}
+
+.field[data-scattered="true"] .tile {
+  translate: var(--dx, 0px) var(--dy, 0px);
+  rotate: var(--spin, 0deg);
+  transition-timing-function: cubic-bezier(.38,.02,.57,1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile {
+    transition: none;
+  }
+}
