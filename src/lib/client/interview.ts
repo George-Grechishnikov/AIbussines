@@ -37,7 +37,7 @@ export function directAnswer(session: WizardSession, text: string) {
     const match = /^(\d+(?:\.\d+)?)\s*(.*)$/.exec(normalized);
     if (!match) return;
     const units = {
-      monthlyVolume: /^(?:заяв(?:ок|ки)|операци[йи]|шт\.?)?$/,
+      monthlyVolume: /^(?:заяв(?:ок|ки)|операци[йи]|проверок|проверки|прогноз(?:ов|а)?|маршрут(?:ов|а)?|документ(?:ов|а)?|обращений|обращения|шт\.?)?$/,
       minutesPerItem: /^(?:мин\.?|минут[ыа]?)?$/,
       hourlyCost: /^(?:₽|руб\.?|рублей)?(?:\s*(?:\/ч|в час))?$/,
       budget: /^(?:₽|руб\.?|рублей)?$/,

@@ -1,5 +1,14 @@
+import { sectorGoal, sectorReadiness } from './sector-interview';
 import { nextStep } from './interview';
 import type { WizardSession } from './diagnostic';
+
+const byTask = {
+  requests: { pattern: /заяв|обращен/i, plural: 'обращений', single: 'одно обращение' },
+  documents: { pattern: /документ/i, plural: 'документов', single: 'один документ' },
+  inspection: { pattern: /провер/i, plural: 'проверок', single: 'одну проверку' },
+  forecasting: { pattern: /прогноз/i, plural: 'прогнозов', single: 'один прогноз' },
+  routing: { pattern: /маршрут/i, plural: 'маршрутов', single: 'один маршрут' },
+};
 
 const topics = [
   { pattern: /заяв|обращен/i, plural: 'заявок', single: 'одну заявку' },
@@ -13,15 +22,19 @@ export function questionPlan(session: WizardSession) {
   const step = nextStep(session);
   const process = session.draft.process ?? '';
   const first = session.messages.find(item => item.role === 'user')?.content ?? '';
-  const topic = topics.find(item => item.pattern.test(process)) ?? topics.find(item => item.pattern.test(first));
+  const task = session.projectDraft.task;
+  const selected = task && Object.hasOwn(byTask, task) ? byTask[task] : undefined;
+  const topic = !selected
+    ? topics.find(item => item.pattern.test(process)) ?? topics.find(item => item.pattern.test(first))
+    : selected;
   if (process && session.context && !session.objective && !session.skipObjective && !session.report) {
     return {
       discovery: false,
       goal: 'Уточни желаемый результат для этого процесса. Спроси, что должно измениться для клиента, без запроса цифр.',
-      fallback: /пропуска|теря|теряют/i.test(first) && /заяв|обращен/i.test(first)
+      fallback: sectorGoal(session) ?? (/пропуска|теря|теряют/i.test(first) && /заяв|обращен/i.test(first)
         ? 'Что для вас важнее сейчас — заметить каждое обращение или быстрее ответить тем, кто уже написал?'
-        : 'По каким изменениям в работе команды вы поймёте, что ситуация улучшилась?',
-      accepts: (text: string) => !/сколько|бюджет|какая компания/i.test(text),
+        : 'По каким изменениям в работе команды вы поймёте, что ситуация улучшилась?'),
+      accepts: (text: string) => !/сколько|бюджет|какая компания/i.test(text) && (!selected || selected.pattern.test(text)),
     };
   }
   const discovery = session.messages.length === 1 && step.kind === 'number' && step.fact.key === 'monthlyVolume';
@@ -36,7 +49,7 @@ export function questionPlan(session: WizardSession) {
   }
   if (step.kind === 'number') {
     const goals = {
-      monthlyVolume: ['Уточни общее количество всех входящих '+ (topic?.plural ?? 'таких случаев') +' за обычный месяц.', /сколько.*месяц/i],
+      monthlyVolume: ['Уточни общее количество '+ (topic?.plural ?? 'таких случаев') +' за обычный месяц.', /сколько.*месяц/i],
       minutesPerItem: ['Уточни время в минутах на '+ (topic?.single ?? 'один такой случай') +'.', /минут/i],
       hourlyCost: ['Спроси стоимость часа труда сотрудника в рублях.', /час/i],
       budget: ['Уточни доступный разовый бюджет на внедрение в рублях.', /бюджет|потратить|вложить|выделить/i],
@@ -74,6 +87,10 @@ export async function followUp(session: WizardSession, signal: AbortSignal) {
   const plan = questionPlan(session);
   const last = session.messages.at(-1)?.content ?? '';
   const step = nextStep(session);
+  if (step.kind === 'readiness') {
+    const question = sectorReadiness(session)?.[step.key];
+    if (question) return { ...plan, reply: question };
+  }
   if (!session.report && step.kind === 'number' && /зачем|почему|для чего|как (узнать|посчитать|оценить)/i.test(last)) {
     const explanations = {
       monthlyVolume: 'От объёма зависит, успеет ли экономия покрыть затраты на запуск. Можно взять общее число за последний полный месяц из журнала или CRM.',
